@@ -99,9 +99,13 @@ def start_node_service(flask_port: int = 5000) -> bool:
         print('[WhatsApp Service] Port 3000 already in use — assuming service is running.', flush=True)
         return True
 
-    # Resolve node executable
+    # Resolve node executable: the copy bundled in the release ZIP (node\node.exe
+    # beside the app) first, so shop PCs do not need Node.js installed.
     node_exe = 'node'
-    if sys.platform == 'win32':
+    bundled = os.path.join(app_dir(), 'node', 'node.exe')
+    if os.path.isfile(bundled):
+        node_exe = bundled
+    elif sys.platform == 'win32':
         import shutil
         node_exe = shutil.which('node') or 'node'
 

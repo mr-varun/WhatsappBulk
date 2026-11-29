@@ -37,8 +37,8 @@ echo [OK] Dependencies ready.
 :: ── 3. Clean previous build ───────────────────────────────────────────────────
 echo.
 echo [2/5] Cleaning previous build...
-if exist "%SCRIPT_DIR%dist\WhatAppBot"  rmdir /s /q "%SCRIPT_DIR%dist\WhatAppBot"
-if exist "%SCRIPT_DIR%build\WhatAppBot" rmdir /s /q "%SCRIPT_DIR%build\WhatAppBot"
+if exist "%SCRIPT_DIR%dist\WhatsappBulk"  rmdir /s /q "%SCRIPT_DIR%dist\WhatsappBulk"
+if exist "%SCRIPT_DIR%build\WhatsappBulk" rmdir /s /q "%SCRIPT_DIR%build\WhatsappBulk"
 echo [OK] Clean done.
 
 :: ── 4. Run PyInstaller ────────────────────────────────────────────────────────
@@ -56,13 +56,13 @@ echo [OK] PyInstaller done.
 :: ── 5. Copy whatsapp-service folder into the dist output ──────────────────────
 echo.
 echo [4/5] Copying whatsapp-service into dist...
-set "DIST_DIR=%SCRIPT_DIR%dist\WhatAppBot"
+set "DIST_DIR=%SCRIPT_DIR%dist\WhatsappBulk"
 set "WA_SRC=%SCRIPT_DIR%whatsapp-service"
 set "WA_DEST=%DIST_DIR%\whatsapp-service"
 
 if not exist "%WA_SRC%\server.js" (
     echo [WARN] whatsapp-service\server.js not found — skipping copy.
-    echo        Place the whatsapp-service folder beside WhatAppBot.exe manually.
+    echo        Place the whatsapp-service folder beside WhatsappBulk.exe manually.
 ) else (
     if exist "%WA_DEST%" rmdir /s /q "%WA_DEST%"
     mkdir "%WA_DEST%"
@@ -79,16 +79,16 @@ echo.
 echo [5/5] Build complete!
 echo.
 echo ============================================================
-echo   Output folder:  dist\WhatAppBot\
-echo   Executable:     dist\WhatAppBot\WhatAppBot.exe
+echo   Output folder:  dist\WhatsappBulk\
+echo   Executable:     dist\WhatsappBulk\WhatsappBulk.exe
 echo ============================================================
 echo.
 echo Before distributing:
-echo   1. Zip the entire dist\WhatAppBot\ folder
+echo   1. Zip the entire dist\WhatsappBulk\ folder
 echo   2. Target machine needs Node.js installed (node.js.org)
 echo.
 echo To run now:
-echo   dist\WhatAppBot\WhatAppBot.exe
+echo   dist\WhatsappBulk\WhatsappBulk.exe
 echo.
 
 pause

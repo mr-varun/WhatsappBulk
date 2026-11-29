@@ -36,6 +36,20 @@ Browser ──► Flask app (Python, 127.0.0.1:5000)  ──►  whatsapp-servic
 
 `main.py` starts the Node.js service, starts the Flask app and opens the browser.
 
+## Download (Windows 10 / 11)
+
+1. Download **`WhatsappBulk-win-x64.zip`** from the
+   [latest release](https://github.com/mr-varun/WhatsappBulk/releases/latest).
+2. Unzip it to a folder, for example `C:\WhatsappBulk`, and run **`WhatsappBulk.exe`**.
+   Nothing else to install: Node.js is included, and WhatsApp runs in the PC's own
+   Microsoft Edge or Google Chrome. If Windows says *"Windows protected your PC"*, click
+   **More info → Run anyway**.
+3. The browser opens at `http://127.0.0.1:5000`. Log in with **`admin` / `admin123`** and
+   **change the password** in Settings, then open **WhatsApp** and scan the QR code with your phone
+   (WhatsApp → Linked devices → Link a device).
+
+**Updating:** unzip the new version to a new folder and copy your old `data` folder into it.
+
 ## Install and run (from source)
 
 Requirements: Windows 10/11, **Python 3.10+**, **Node.js 18+** (with Google Chrome or Edge installed).
@@ -65,9 +79,12 @@ your phone (WhatsApp → Linked devices → Link a device), and you are ready.
 build.cmd
 ```
 
-The app is created in `dist\WhatAppBot\`. Zip that folder and copy it to the shop PC; that PC
-only needs **Node.js** installed. Your data is kept in `dist\WhatAppBot\data\`, so back that
-folder up and keep it private.
+The app is created in `dist\WhatsappBulk\`. Your data is kept in `dist\WhatsappBulk\data\`, so back
+that folder up and keep it private.
+
+**Publishing a release:** push a tag such as `v2.1.0`. The `release` workflow builds the EXE, adds
+the WhatsApp service and a Node.js runtime, and publishes `WhatsappBulk-win-x64.zip` to GitHub
+Releases.
 
 ## Contact CSV format
 

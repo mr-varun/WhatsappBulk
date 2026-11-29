@@ -18,11 +18,35 @@ let state = {
 };
 let _reinitPending = false;  // guard against double initialize() calls
 
+// ── Browser: use the PC's own Chrome or Edge (Edge ships with Windows 10/11),
+// so the release does not need to download a separate Chromium. Set
+// WA_BROWSER to force a path; if nothing is found, puppeteer's own is used.
+const fs   = require('fs');
+const path = require('path');
+function findBrowser() {
+  const env = process.env;
+  const candidates = [
+    env.WA_BROWSER,
+    env.PUPPETEER_EXECUTABLE_PATH,
+    env.PROGRAMFILES && path.join(env.PROGRAMFILES, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    env['PROGRAMFILES(X86)'] && path.join(env['PROGRAMFILES(X86)'], 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    env['PROGRAMFILES(X86)'] && path.join(env['PROGRAMFILES(X86)'], 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    env.PROGRAMFILES && path.join(env.PROGRAMFILES, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ].filter(Boolean);
+  return candidates.find(p => { try { return fs.statSync(p).isFile(); } catch (e) { return false; } });
+}
+const BROWSER = findBrowser();
+console.log('[WA] Browser:', BROWSER || "puppeteer's bundled Chromium");
+
 // ── WhatsApp client ───────────────────────────────────────────────────────────
 const client = new Client({
   authStrategy: new LocalAuth({ dataPath: SESSION_DIR }),
   puppeteer: {
     headless: true,
+    ...(BROWSER ? { executablePath: BROWSER } : {}),
     args: [
       '--no-sandbox',
       '--disable-setuid-sandbox',

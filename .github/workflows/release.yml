@@ -1,0 +1,76 @@
+# Builds the Windows app and publishes it as a GitHub release.
+# Trigger: push a tag like v2.1.0  (or run it by hand from the Actions tab).
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: 'true'   # the app uses the PC's own Edge / Chrome
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Python packages
+        run: python -m pip install -r requirements.txt pyinstaller-hooks-contrib
+
+      - name: Build WhatsappBulk.exe (PyInstaller)
+        run: python -m PyInstaller pyinstaller.spec --noconfirm --clean
+
+      - name: WhatsApp service + Node.js runtime
+        shell: pwsh
+        run: |
+          $dist = 'dist\WhatsappBulk'
+          Push-Location whatsapp-service
+          npm ci --omit=dev --no-audit --no-fund
+          Pop-Location
+          New-Item -ItemType Directory -Force "$dist\whatsapp-service" | Out-Null
+          Copy-Item whatsapp-service\server.js, whatsapp-service\package.json, whatsapp-service\package-lock.json "$dist\whatsapp-service\"
+          Copy-Item whatsapp-service\node_modules "$dist\whatsapp-service\node_modules" -Recurse
+          # bundle node.exe so shop PCs do not need Node.js installed
+          New-Item -ItemType Directory -Force "$dist\node" | Out-Null
+          Copy-Item (Get-Command node).Source "$dist\node\node.exe"
+          Copy-Item README.md, LICENSE $dist
+          if (-not (Test-Path "$dist\WhatsappBulk.exe")) { throw 'WhatsappBulk.exe missing' }
+
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path dist\WhatsappBulk -DestinationPath WhatsappBulk-win-x64.zip -CompressionLevel Optimal
+
+      - name: Keep the build (manual runs)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: WhatsappBulk-win-x64
+          path: WhatsappBulk-win-x64.zip
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: WhatsappBulk-win-x64.zip
+          name: WhatsappBulk ${{ github.ref_name }}
+          body: |
+            **Download `WhatsappBulk-win-x64.zip`**, unzip it to a folder (for example `C:\WhatsappBulk`) and run **`WhatsappBulk.exe`**.
+            Nothing else to install: Node.js is included and WhatsApp runs in the PC's own Microsoft Edge or Google Chrome.
+
+            1. The browser opens at http://127.0.0.1:5000. Log in with **admin / admin123** and **change the password** in Settings.
+            2. Open **WhatsApp** in the menu and scan the QR code with your phone (WhatsApp → Linked devices → Link a device).
+
+            Your contacts, messages and WhatsApp login are kept in the `data` folder next to the app. Back it up, keep it private,
+            and copy it into the new folder when you update. Windows may say "Windows protected your PC": click **More info → Run anyway**.
