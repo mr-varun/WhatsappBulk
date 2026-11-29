@@ -81,14 +81,8 @@ client.on('disconnected', (reason) => {
   state.status    = 'initializing';
   state.qrDataUrl = null;
   state.message   = 'Starting new session…';
-  // Single reinit point — logout endpoint does NOT call initialize() separately
-  if (!_reinitPending) {
-    _reinitPending = true;
-    setTimeout(() => {
-      _reinitPending = false;
-      client.initialize().catch(err => console.error('[WA] Re-init error:', err.message));
-    }, 3000);
-  }
+  // Single restart path (also used by the logout endpoint via this event)
+  scheduleStart(3);
 });
 
 const FLASK_PORT = parseInt(process.env.WA_FLASK_PORT || '5000', 10);
@@ -152,7 +146,7 @@ client.on('message_ack', (msg, ack) => {
     });
     const req = http.request({
       hostname: '127.0.0.1',
-      port: 5000,
+      port: FLASK_PORT,
       path: '/wa-callback',
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
@@ -163,7 +157,43 @@ client.on('message_ack', (msg, ack) => {
   } catch (_) {}
 });
 
-client.initialize();
+// Start (and keep trying to start) the WhatsApp client. WhatsApp Web sometimes
+// reloads while whatsapp-web.js is injecting ("Execution context was
+// destroyed…"); before, that error crashed the whole service.
+// whatsapp-web.js 1.34.x often bounces a not-yet-linked session through
+// WhatsApp Web's ?post_logout page on the first start; a clean retry fixes it.
+// Every (re)start goes through scheduleStart(), so only ONE browser ever runs.
+let _startTry = 0, _starting = false, _startTimer = null;
+function scheduleStart(seconds) {
+  clearTimeout(_startTimer);
+  _startTimer = setTimeout(async () => {
+    if (_starting) return scheduleStart(2);          // a start is still running — wait for it
+    try { await client.destroy(); } catch (_) {}      // close the old browser first
+    startClient();
+  }, seconds * 1000);
+}
+async function startClient() {
+  if (_starting) return;
+  _starting = true;
+  try {
+    state.status = 'initializing';
+    state.message = _startTry ? `Starting WhatsApp again (try ${_startTry + 1})…` : 'Starting up…';
+    await client.initialize();
+    _startTry = 0;
+  } catch (err) {
+    _startTry++;
+    const wait = Math.min(30, 3 * _startTry);
+    console.error(`[WA] Start failed (${err.message}). Retrying in ${wait}s…`);
+    state.status = 'initializing';
+    state.message = `WhatsApp did not start — retrying in ${wait} seconds…`;
+    scheduleStart(wait);
+  } finally {
+    _starting = false;
+  }
+}
+process.on('unhandledRejection', (err) => console.error('[WA] Unhandled:', err && err.message ? err.message : err));
+
+startClient();
 
 // ── REST API ──────────────────────────────────────────────────────────────────
 
