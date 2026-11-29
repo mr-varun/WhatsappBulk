@@ -1,0 +1,308 @@
+{% extends 'base.html' %}
+{% block page_title %}Templates{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div class="text-muted" style="font-size:13px"><i class="fas fa-file-alt me-1"></i>{{ templates|length }} template{{ 's' if templates|length != 1 }}</div>
+  <button class="btn btn-wa" id="addTplBtn" data-bs-toggle="modal" data-bs-target="#tplModal"><i class="fas fa-plus me-2"></i>New Template</button>
+</div>
+
+{% if not templates %}
+<div class="card"><div class="card-body text-center py-5 text-muted"><i class="fas fa-file-alt fa-4x mb-3 d-block" style="color:#ddd"></i>No templates yet. Create your first one!</div></div>
+{% else %}
+<div class="row g-3">
+  {% for t in templates %}
+  <div class="col-md-6 col-lg-4" id="tpl_{{ t.id }}">
+    <div class="card h-100 {{ 'border-success' if t.status=='active' else 'border-light opacity-75' }}">
+      <div class="card-header d-flex align-items-center gap-2 py-2">
+        {% if t.category == 'marketing' %}
+          <span class="badge bg-warning text-dark">Marketing</span>
+        {% elif t.category == 'transactional' %}
+          <span class="badge bg-info text-dark">Transactional</span>
+        {% else %}
+          <span class="badge bg-secondary">General</span>
+        {% endif %}
+        <span class="fw-semibold text-truncate flex-grow-1" style="font-size:13px" title="{{ t.name }}">{{ t.name }}</span>
+        <div class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" {{ 'checked' if t.status=='active' }} onchange="toggleTpl({{ t.id }}, this)" title="{{ 'Active' if t.status=='active' else 'Inactive' }}">
+        </div>
+      </div>
+      <div class="card-body py-2 px-3">
+        {% if t.media_url %}
+        {% set _mu = t.media_url.lower() %}
+        <div class="mb-2 d-flex align-items-center gap-1 text-muted" style="font-size:11px">
+          {% if _mu.endswith('.jpg') or _mu.endswith('.jpeg') or _mu.endswith('.png') or _mu.endswith('.gif') or _mu.endswith('.webp') %}
+            <img src="{{ t.media_url }}" style="height:32px;width:32px;object-fit:cover;border-radius:3px;flex-shrink:0">
+          {% elif _mu.endswith('.mp4') %}
+            <i class="fas fa-film me-1"></i>
+          {% elif _mu.endswith('.mp3') or _mu.endswith('.ogg') or _mu.endswith('.aac') %}
+            <i class="fas fa-music me-1"></i>
+          {% else %}
+            <i class="fas fa-paperclip me-1"></i>
+          {% endif %}
+          <span class="text-truncate">{{ t.media_url.split('/')[-1][:40] }}</span>
+        </div>
+        {% endif %}
+        <p class="mb-0" style="font-size:12px;white-space:pre-wrap;max-height:80px;overflow:hidden;color:#444">{{ t.content[:160] }}{{ '…' if t.content|length > 160 }}</p>
+        {% if t.variables %}
+        <div class="mt-2 d-flex flex-wrap gap-1">
+          {% for v in t.variables %}<span class="badge bg-light text-primary border" style="font-size:10px">{{ '{{'+v+'}}' }}</span>{% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      <div class="card-footer bg-transparent d-flex gap-1 py-2">
+        <button class="btn btn-xs btn-outline-secondary flex-grow-1" onclick="editTpl({{ t.id }})"><i class="fas fa-edit me-1"></i>Edit</button>
+        <button class="btn btn-xs btn-outline-danger" onclick="deleteTpl({{ t.id }})"><i class="fas fa-trash"></i></button>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- Template Modal -->
+<div class="modal fade" id="tplModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <form method="POST" id="tplForm" enctype="multipart/form-data">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="save">
+        <input type="hidden" name="template_id" id="tplId" value="0">
+        <div class="modal-header">
+          <h5 class="modal-title" id="tplModalTitle"><i class="fas fa-file-alt me-2"></i>New Template</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body row g-3">
+          <div class="col-md-8">
+            <label class="form-label fw-semibold">Template Name *</label>
+            <input type="text" class="form-control" name="name" id="tplName" required>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Category</label>
+            <select class="form-select" name="category" id="tplCategory">
+              <option value="general">General</option>
+              <option value="marketing">Marketing</option>
+              <option value="transactional">Transactional</option>
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label fw-semibold">Message Body *</label>
+            <textarea class="form-control font-monospace" name="content" id="tplContent" rows="7" required oninput="updatePreview()" placeholder="Hello {{name}}, your order {{order_id}} is ready!"></textarea>
+            <div class="form-text">Use <code>{{variable}}</code> placeholders. These will be mapped to contact fields when sending.</div>
+          </div>
+          <div class="col-12">
+            <label class="form-label fw-semibold">Media Attachment <span class="text-muted fw-normal">(optional)</span></label>
+
+            <!-- Existing media preview (shown when editing) -->
+            <div id="existingMediaBox" style="display:none" class="mb-2 p-2 rounded border d-flex align-items-center gap-2" style="background:#f8f9fa">
+              <div id="existingMediaPreview"></div>
+              <div class="flex-grow-1 text-truncate small" id="existingMediaName"></div>
+              <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" name="clear_media" id="clearMedia" onchange="toggleClearMedia(this)">
+                <label class="form-check-label small text-danger" for="clearMedia">Remove</label>
+              </div>
+            </div>
+
+            <!-- File upload -->
+            <div class="mb-2">
+              <input type="file" class="form-control form-control-sm" name="media_file" id="tplMediaFile"
+                     accept="image/*,video/*,audio/*,.pdf,.doc,.docx"
+                     onchange="previewUploadedFile(this)">
+              <div class="form-text">Upload image, video, audio or document directly</div>
+            </div>
+
+            <!-- Upload preview -->
+            <div id="uploadPreviewBox" style="display:none" class="mb-2 p-2 rounded border text-center" style="background:#f8f9fa">
+              <div id="uploadPreview"></div>
+              <div class="small text-muted mt-1" id="uploadFileName"></div>
+            </div>
+
+            <!-- Or enter URL -->
+            <div class="input-group input-group-sm">
+              <span class="input-group-text text-muted" style="font-size:11px">or URL</span>
+              <input type="text" class="form-control" name="media_url" id="tplMedia" placeholder="https://example.com/image.jpg">
+              <button type="button" class="btn btn-outline-secondary" onclick="loadMediaPicker()" title="Media Library"><i class="fas fa-photo-video"></i></button>
+            </div>
+          </div>
+          <div class="col-12" id="previewBox" style="display:none">
+            <label class="form-label fw-semibold">Preview</label>
+            <div class="p-3 rounded" style="background:#dcf8c6;font-size:13px;white-space:pre-wrap;max-height:150px;overflow:auto" id="previewText"></div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-wa"><i class="fas fa-save me-2"></i>Save Template</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Media Picker Modal -->
+<div class="modal fade" id="mediaPickerModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="fas fa-photo-video me-2"></i>Select Media</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div id="mediaPickerGrid" class="row g-2">
+          <div class="text-center py-4 text-muted">Loading…</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_script %}
+<script>
+const TPL_MAP = {};
+{% for t in templates %}
+TPL_MAP[{{ t.id }}] = {
+  id: {{ t.id }},
+  name: {{ t.name|tojson }},
+  content: {{ t.content|tojson }},
+  category: {{ t.category|tojson }},
+  media_url: {{ (t.media_url or '')|tojson }}
+};
+{% endfor %}
+
+function updatePreview() {
+  const body = document.getElementById('tplContent').value;
+  const box  = document.getElementById('previewBox');
+  const prev = document.getElementById('previewText');
+  if (!body.trim()) { box.style.display = 'none'; return; }
+  box.style.display = '';
+  prev.textContent = body.replace(/\{\{(\w+)\}\}/g, (_, k) => '[' + k + ']');
+}
+
+function resetMediaFields() {
+  document.getElementById('tplMedia').value = '';
+  document.getElementById('tplMediaFile').value = '';
+  document.getElementById('uploadPreviewBox').style.display = 'none';
+  document.getElementById('existingMediaBox').style.display = 'none';
+  document.getElementById('clearMedia').checked = false;
+}
+
+function showExistingMedia(url) {
+  if (!url) { document.getElementById('existingMediaBox').style.display = 'none'; return; }
+  const box   = document.getElementById('existingMediaBox');
+  const prev  = document.getElementById('existingMediaPreview');
+  const name  = document.getElementById('existingMediaName');
+  const isImg = /\.(jpg|jpeg|png|gif|webp)(\?|$)/i.test(url);
+  prev.innerHTML = isImg
+    ? `<img src="${url}" style="height:48px;width:48px;object-fit:cover;border-radius:4px">`
+    : `<i class="fas fa-file fa-2x text-muted"></i>`;
+  name.textContent = url.split('/').pop().split('?')[0];
+  box.style.display = 'flex';
+  document.getElementById('clearMedia').checked = false;
+}
+
+function toggleClearMedia(cb) {
+  // If clearing, also wipe the file input and URL
+  if (cb.checked) {
+    document.getElementById('tplMedia').value = '';
+    document.getElementById('tplMediaFile').value = '';
+    document.getElementById('uploadPreviewBox').style.display = 'none';
+  }
+}
+
+function previewUploadedFile(input) {
+  const box      = document.getElementById('uploadPreviewBox');
+  const preview  = document.getElementById('uploadPreview');
+  const fileName = document.getElementById('uploadFileName');
+  if (!input.files || !input.files[0]) { box.style.display = 'none'; return; }
+  const file = input.files[0];
+  fileName.textContent = file.name;
+  // Uncheck clear if a new file chosen
+  document.getElementById('clearMedia').checked = false;
+  if (file.type.startsWith('image/')) {
+    const reader = new FileReader();
+    reader.onload = e => {
+      preview.innerHTML = `<img src="${e.target.result}" style="max-height:120px;max-width:100%;border-radius:4px">`;
+      box.style.display = '';
+    };
+    reader.readAsDataURL(file);
+  } else {
+    const icon = file.type.startsWith('video/') ? 'fa-film'
+               : file.type.startsWith('audio/') ? 'fa-music'
+               : 'fa-file-alt';
+    preview.innerHTML = `<i class="fas ${icon} fa-3x text-secondary"></i>`;
+    box.style.display = '';
+  }
+}
+
+document.getElementById('tplModal').addEventListener('show.bs.modal', e => {
+  if (e.relatedTarget === document.getElementById('addTplBtn')) {
+    document.getElementById('tplModalTitle').innerHTML = '<i class="fas fa-file-alt me-2"></i>New Template';
+    document.getElementById('tplId').value = '0';
+    ['tplName','tplContent','tplMedia'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('tplCategory').value = 'general';
+    document.getElementById('previewBox').style.display = 'none';
+    resetMediaFields();
+  }
+});
+
+function editTpl(id) {
+  const t = TPL_MAP[id]; if (!t) return;
+  document.getElementById('tplModalTitle').innerHTML = '<i class="fas fa-edit me-2"></i>Edit Template';
+  document.getElementById('tplId').value       = t.id;
+  document.getElementById('tplName').value     = t.name;
+  document.getElementById('tplContent').value  = t.content;
+  document.getElementById('tplCategory').value = t.category;
+  // Media: show existing, clear upload fields
+  resetMediaFields();
+  if (t.media_url) {
+    showExistingMedia(t.media_url);
+  } else {
+    document.getElementById('tplMedia').value = '';
+  }
+  updatePreview();
+  new bootstrap.Modal(document.getElementById('tplModal')).show();
+}
+
+async function toggleTpl(id, cb) {
+  const fd = csrfFd(); fd.append('action','toggle'); fd.append('template_id', id);
+  const r = await fetch('', {method:'POST', body:fd, headers:{'X-Requested-With':'XMLHttpRequest'}});
+  const d = await r.json();
+  if (!d.success) cb.checked = !cb.checked;
+}
+
+async function deleteTpl(id) {
+  if (!confirm('Delete this template?')) return;
+  const fd = csrfFd(); fd.append('action','delete'); fd.append('template_id', id);
+  await fetch('', {method:'POST', body:fd, headers:{'X-Requested-With':'XMLHttpRequest'}});
+  document.getElementById('tpl_' + id)?.remove();
+}
+
+async function loadMediaPicker() {
+  const grid = document.getElementById('mediaPickerGrid');
+  grid.innerHTML = '<div class="text-center py-4 text-muted">Loading…</div>';
+  new bootstrap.Modal(document.getElementById('mediaPickerModal')).show();
+  try {
+    const r = await fetch('/api/media-list');
+    const files = await r.json();
+    if (!files.length) { grid.innerHTML = '<div class="text-center py-4 text-muted">No media files uploaded yet.</div>'; return; }
+    grid.innerHTML = files.map(f => `
+      <div class="col-6 col-md-4 col-lg-3">
+        <div class="card h-100" style="cursor:pointer" onclick="selectMedia('${f.url}')">
+          ${f.type === 'image'
+            ? `<img src="${f.url}" class="card-img-top" style="height:80px;object-fit:cover">`
+            : `<div class="card-img-top d-flex align-items-center justify-content-center bg-light" style="height:80px"><i class="fas fa-file fa-2x text-muted"></i></div>`}
+          <div class="card-body p-2"><div class="text-truncate" style="font-size:11px" title="${f.name||f.url}">${f.name||f.url}</div></div>
+        </div>
+      </div>`).join('');
+  } catch(e) { grid.innerHTML = '<div class="text-center py-4 text-danger">Failed to load media.</div>'; }
+}
+
+function selectMedia(url) {
+  document.getElementById('tplMedia').value = url;
+  // Clear file upload since URL takes precedence only when no file chosen
+  document.getElementById('tplMediaFile').value = '';
+  document.getElementById('uploadPreviewBox').style.display = 'none';
+  bootstrap.Modal.getInstance(document.getElementById('mediaPickerModal'))?.hide();
+}
+</script>
+{% endblock %}

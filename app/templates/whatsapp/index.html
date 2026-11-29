@@ -1,0 +1,155 @@
+{% extends 'base.html' %}
+{% block page_title %}WhatsApp Connection{% endblock %}
+
+{% block content %}
+<div class="row g-4 justify-content-center">
+  <div class="col-lg-7">
+
+    <div class="card mb-4" id="statusCard">
+      <div class="card-header fw-semibold"><i class="fab fa-whatsapp me-2 text-success"></i>Connection Status</div>
+      <div class="card-body text-center py-4" id="statusBody">
+        <div class="spinner-border text-success mb-3"></div>
+        <div class="text-muted">Checking…</div>
+      </div>
+    </div>
+
+    <div class="card mb-4" id="qrCard" style="display:none">
+      <div class="card-header fw-semibold"><i class="fas fa-qrcode me-2 text-muted"></i>Scan QR Code</div>
+      <div class="card-body text-center">
+        <p class="text-muted mb-3" style="font-size:13px">Open WhatsApp → <strong>⋮ Menu → Linked Devices → Link a Device</strong></p>
+        <div id="qrContainer" style="min-height:256px;display:flex;align-items:center;justify-content:center">
+          <div class="spinner-border text-success"></div>
+        </div>
+        <p class="text-muted mt-3" style="font-size:12px"><i class="fas fa-sync-alt me-1"></i>QR refreshes every 20 seconds.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header fw-semibold"><i class="fas fa-server me-2 text-muted"></i>Node.js Service Control</div>
+      <div class="card-body">
+        <div class="d-flex gap-2 flex-wrap mb-3">
+          <button class="btn btn-outline-danger" id="stopNodeBtn" onclick="nodeAction('stop')">
+            <i class="fas fa-stop-circle me-2"></i>Stop Service
+          </button>
+          <button class="btn btn-outline-success" id="startNodeBtn" onclick="nodeAction('start')">
+            <i class="fas fa-play-circle me-2"></i>Start Service
+          </button>
+        </div>
+        <div id="nodeActionMsg" style="display:none" class="alert alert-info py-2 mb-0" style="font-size:13px"></div>
+        <div class="text-muted" style="font-size:12px">
+          <i class="fas fa-info-circle me-1"></i>
+          The Node.js WhatsApp service starts automatically with the Python app. Use these controls if it gets stuck or needs a fresh restart.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_script %}
+<script>
+let pollTimer = null;
+async function checkStatus() {
+  try {
+    const r = await fetch('/api/wa/status');
+    const d = await r.json();
+    renderStatus(d);
+  } catch(e) { renderStatus({status:'unreachable'}); }
+}
+function renderStatus(d) {
+  const body   = document.getElementById('statusBody');
+  const qrCard = document.getElementById('qrCard');
+  clearInterval(pollTimer);
+  if (d.status === 'ready') {
+    body.innerHTML = `<div style="font-size:56px;margin-bottom:8px">✅</div>
+      <div class="fw-bold fs-5 text-success mb-1">Connected!</div>
+      <div class="text-muted mb-3" style="font-size:13px"><i class="fab fa-whatsapp me-1 text-success"></i>+${escHtml(d.phone||'—')}</div>
+      <button class="btn btn-outline-danger btn-sm" onclick="disconnect()"><i class="fas fa-sign-out-alt me-1"></i>Disconnect</button>`;
+    qrCard.style.display = 'none';
+  } else if (d.status === 'qr') {
+    body.innerHTML = `<div style="font-size:56px;margin-bottom:8px">📱</div>
+      <div class="fw-bold fs-5 text-warning mb-1">Scan QR Code</div>
+      <div class="text-muted" style="font-size:13px">Waiting for scan…</div>`;
+    qrCard.style.display = '';
+    loadQR();
+    pollTimer = setInterval(checkStatus, 3000);
+  } else if (d.status === 'unreachable' || d.error) {
+    body.innerHTML = `<div style="font-size:56px;margin-bottom:8px">🔌</div>
+      <div class="fw-bold fs-5 text-danger mb-1">Service Not Running</div>
+      <div class="text-muted" style="font-size:13px">Start the Node.js service using the instructions below.</div>
+      <button class="btn btn-outline-secondary btn-sm mt-3" onclick="checkStatus()"><i class="fas fa-sync-alt me-1"></i>Retry</button>`;
+    qrCard.style.display = 'none';
+    pollTimer = setInterval(checkStatus, 5000);
+  } else {
+    const map = {
+      initializing: ['⏳', d.message || 'Starting… (~30s)', 'warning'],
+      authenticated:['🔄', 'Authenticating…', 'info'],
+      disconnected: ['🔄', d.message || 'Restarting session…', 'warning'],
+    };
+    const [icon, text, cls] = map[d.status] || ['⏳', d.message || 'Please wait…', 'secondary'];
+    body.innerHTML = `<div style="font-size:56px;margin-bottom:8px">${icon}</div>
+      <div class="fw-bold fs-5 text-${cls} mb-1">${escHtml(text)}</div>
+      <div class="text-muted mt-1" style="font-size:12px"><span class="spinner-border spinner-border-sm me-1"></span>Auto-refreshing…</div>`;
+    pollTimer = setInterval(checkStatus, 2000);
+  }
+}
+async function loadQR() {
+  const c = document.getElementById('qrContainer');
+  try {
+    const r = await fetch('/api/wa/qr');
+    const d = await r.json();
+    if (d.qr) {
+      c.innerHTML = `<img src="${d.qr}" style="max-width:256px;border-radius:12px;border:4px solid #25D366">`;
+      setTimeout(loadQR, 20000);
+    } else {
+      c.innerHTML = `<div class="text-muted">Waiting for QR… <span class="spinner-border spinner-border-sm ms-2"></span></div>`;
+      setTimeout(loadQR, 2000);
+    }
+  } catch(e) { c.innerHTML = '<div class="text-danger">Failed to load QR.</div>'; }
+}
+async function disconnect() {
+  if (!confirm('Disconnect WhatsApp?')) return;
+  const fd = csrfFd();
+  await fetch('/api/wa/disconnect', {method:'POST', body:fd});
+  checkStatus();
+}
+
+async function nodeAction(action) {
+  const btn  = document.getElementById(action === 'stop' ? 'stopNodeBtn' : 'startNodeBtn');
+  const msg  = document.getElementById('nodeActionMsg');
+  const orig = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>' + (action === 'stop' ? 'Stopping…' : 'Starting…');
+  msg.style.display = 'none';
+
+  try {
+    const fd = csrfFd();
+    const r  = await fetch(`/api/wa/node/${action}`, {method:'POST', body:fd});
+    const d  = await r.json();
+    if (d.success) {
+      msg.className = 'alert alert-success py-2 mb-0';
+      msg.innerHTML = action === 'stop'
+        ? '<i class="fas fa-check me-1"></i>Service stopped.'
+        : '<i class="fas fa-check me-1"></i>Service starting… QR code will appear in ~30s.';
+      msg.style.display = '';
+      if (action === 'start') {
+        clearInterval(pollTimer);
+        setTimeout(checkStatus, 5000);  // give it 5s then start polling
+      }
+    } else {
+      msg.className = 'alert alert-danger py-2 mb-0';
+      msg.innerHTML = '<i class="fas fa-exclamation-circle me-1"></i>' + escHtml(d.error || 'Failed.');
+      msg.style.display = '';
+    }
+  } catch(e) {
+    msg.className = 'alert alert-danger py-2 mb-0';
+    msg.innerHTML = '<i class="fas fa-exclamation-circle me-1"></i>' + escHtml(e.message);
+    msg.style.display = '';
+  }
+  btn.disabled  = false;
+  btn.innerHTML = orig;
+}
+
+checkStatus();
+</script>
+{% endblock %}

@@ -1,0 +1,36 @@
+# ── Private data — NEVER commit ─────────────────────────────────────────────
+# WhatsApp login session (anyone with these files can use the WhatsApp account)
+data/
+instance/
+whatsapp-service/.wwebjs_auth/
+whatsapp-service/.wwebjs_cache/
+**/wa_session/
+# App database, Flask secret key, uploaded media, logs
+*.db
+*.sqlite
+*.sqlite3
+secret.key
+static/uploads/
+uploads/
+*.log
+
+# ── Dependencies / environments ─────────────────────────────────────────────
+.venv/
+.env/
+venv/
+.env
+node_modules/
+__pycache__/
+*.py[cod]
+
+# ── Build output ────────────────────────────────────────────────────────────
+build/
+dist/
+*.zip
+/package-lock.json
+
+# ── Editors / OS ────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

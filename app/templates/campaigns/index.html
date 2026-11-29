@@ -1,0 +1,104 @@
+{% extends 'base.html' %}
+{% block page_title %}Campaigns{% endblock %}
+
+{% block content %}
+<div class="d-flex gap-2 mb-4 flex-wrap">
+  {% for s in ['', 'queued', 'running', 'paused', 'completed', 'cancelled'] %}
+  <a href="/campaigns{% if s %}?status={{ s }}{% endif %}" class="btn btn-sm {{ 'btn-wa' if status_filter==s else 'btn-outline-secondary' }}">
+    {{ s|capitalize if s else 'All' }}
+  </a>
+  {% endfor %}
+  <a href="/send" class="btn btn-sm btn-wa ms-auto"><i class="fas fa-plus me-1"></i>New Campaign</a>
+</div>
+
+{% if not campaigns %}
+<div class="card"><div class="card-body text-center py-5 text-muted">
+  <i class="fas fa-bullhorn fa-4x mb-3 d-block" style="color:#ddd"></i>No campaigns yet.
+</div></div>
+{% else %}
+<div class="card">
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0" style="font-size:13px">
+      <thead class="table-light"><tr><th>Name</th><th>Status</th><th>Progress</th><th>Created</th><th></th></tr></thead>
+      <tbody>
+      {% for c in campaigns %}
+      {% set pct = ((c.sent_count + c.failed_count) / c.total_contacts * 100)|int if c.total_contacts else 0 %}
+      <tr id="camp_{{ c.id }}">
+        <td>
+          <div class="fw-semibold">{{ c.name }}</div>
+          <div class="text-muted" style="font-size:11px">{{ c.total_contacts }} contacts · {{ c.template.name if c.template else '—' }}</div>
+        </td>
+        <td>
+          <span class="badge bg-{{ 'success' if c.status=='completed' else 'primary' if c.status=='running' else 'warning text-dark' if c.status=='paused' else 'danger' if c.status=='failed' else 'secondary' }}">
+            {{ c.status|capitalize }}
+          </span>
+        </td>
+        <td style="min-width:160px">
+          <div class="d-flex align-items-center gap-2">
+            <div class="progress flex-grow-1"><div class="progress-bar" id="pb_{{ c.id }}" style="width:{{ pct }}%"></div></div>
+            <span id="pct_{{ c.id }}" style="font-size:11px;min-width:30px">{{ pct }}%</span>
+          </div>
+          <div class="text-muted" style="font-size:11px" id="cnt_{{ c.id }}">✅ {{ c.sent_count }} ❌ {{ c.failed_count }}</div>
+        </td>
+        <td class="text-muted">{{ format_date(c.created_at) }}</td>
+        <td>
+          <div class="d-flex gap-1 justify-content-end">
+            {% if c.status == 'running' %}
+            <button class="btn btn-xs btn-outline-warning" onclick="campaignAction({{ c.id }},'pause')">Pause</button>
+            {% elif c.status == 'paused' %}
+            <button class="btn btn-xs btn-wa" onclick="campaignAction({{ c.id }},'resume')">Resume</button>
+            {% elif c.status == 'queued' %}
+            <button class="btn btn-xs btn-outline-secondary" disabled>Queued…</button>
+            {% endif %}
+            {% if c.status not in ['completed','cancelled'] %}
+            <button class="btn btn-xs btn-outline-danger" onclick="campaignAction({{ c.id }},'cancel')">Cancel</button>
+            {% endif %}
+            <button class="btn btn-xs btn-outline-secondary" onclick="campaignAction({{ c.id }},'delete')"><i class="fas fa-trash"></i></button>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_script %}
+<script>
+// Poll running campaigns
+document.querySelectorAll('tr[id^="camp_"]').forEach(row => {
+  const id = row.id.replace('camp_','');
+  const status = row.querySelector('.badge')?.textContent?.trim().toLowerCase();
+  if (['running','queued'].includes(status)) pollCampaign(id);
+});
+
+function pollCampaign(id) {
+  fetch(`/api/campaigns/${id}/progress`)
+    .then(r => r.json())
+    .then(d => {
+      if (!d.success) return;
+      const pct = d.total > 0 ? Math.round((d.sent + d.failed) / d.total * 100) : 0;
+      const pb  = document.getElementById('pb_' + id);
+      if (pb) pb.style.width = pct + '%';
+      const pctEl = document.getElementById('pct_' + id);
+      if (pctEl) pctEl.textContent = pct + '%';
+      const cnt = document.getElementById('cnt_' + id);
+      if (cnt) cnt.textContent = `✅ ${d.sent} ❌ ${d.failed}`;
+      if (!d.done) setTimeout(() => pollCampaign(id), 1500);
+      else location.reload();
+    });
+}
+
+async function campaignAction(id, action) {
+  if (action === 'delete' && !confirm('Delete this campaign?')) return;
+  const fd = csrfFd();
+  fd.append('action', action);
+  const r = await fetch(`/api/campaigns/${id}/action`, {method:'POST', body:fd});
+  const d = await r.json();
+  if (d.success) location.reload();
+  else alert(d.error || 'Failed');
+}
+</script>
+{% endblock %}

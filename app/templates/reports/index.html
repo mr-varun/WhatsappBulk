@@ -1,0 +1,148 @@
+{% extends 'base.html' %}
+{% block page_title %}Reports & Analytics{% endblock %}
+{% block extra_head %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center gap-3 mb-4 flex-wrap">
+  <div class="d-flex gap-2">
+    {% for d in [7,14,30,60,90] %}
+    <a href="?days={{ d }}" class="btn btn-sm {{ 'btn-wa' if days==d else 'btn-outline-secondary' }}">{{ d }} days</a>
+    {% endfor %}
+  </div>
+  <a href="/history/export" class="btn btn-sm btn-outline-secondary ms-auto"><i class="fas fa-download me-1"></i>Export Logs</a>
+</div>
+
+<div class="row g-3 mb-4">
+  {% for label, val, icon, bg, color in [
+    ('Total Sent', totals.total, 'paper-plane','#e3f2fd','#1565C0'),
+    ('Successful', totals.success,'check-circle','#e8f5e9','#25D366'),
+    ('Failed', totals.failed,'times-circle','#fce4ec','#C62828'),
+    ('Success Rate', totals.rate|string+'%','chart-line','#fff3e0','#E65100'),
+    ('Incoming', inbox_count,'inbox','#f3e5f5','#6A1B9A'),
+    ('Replies Sent', reply_count,'reply','#e0f2f1','#00695C'),
+  ] %}
+  <div class="col-6 col-md-4 col-lg-2">
+    <div class="stat-card">
+      <div class="stat-icon mb-2" style="background:{{ bg }}"><i class="fas fa-{{ icon }}" style="color:{{ color }}"></i></div>
+      <div class="stat-value" style="font-size:22px">{{ val }}</div>
+      <div class="stat-label">{{ label }}</div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-8">
+    <div class="card h-100">
+      <div class="card-header fw-semibold"><i class="fas fa-chart-bar me-2 text-muted"></i>Daily Message Volume</div>
+      <div class="card-body"><canvas id="dailyChart" height="100"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header fw-semibold"><i class="fas fa-chart-pie me-2 text-muted"></i>Status Breakdown</div>
+      <div class="card-body d-flex align-items-center justify-content-center">
+        <canvas id="statusChart" height="200"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header fw-semibold"><i class="fas fa-clock me-2 text-muted"></i>Hourly Distribution</div>
+      <div class="card-body"><canvas id="hourlyChart" height="120"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header fw-semibold"><i class="fas fa-bullhorn me-2 text-muted"></i>Recent Campaigns</div>
+      <div class="card-body p-0">
+        {% if not camp_rows %}
+        <div class="text-center py-4 text-muted" style="font-size:13px">No campaigns in this period.</div>
+        {% else %}
+        <table class="table table-sm mb-0" style="font-size:12px">
+          <thead class="table-light"><tr><th>Campaign</th><th>Total</th><th>Sent</th><th>Rate</th><th>Status</th></tr></thead>
+          <tbody>
+          {% for c in camp_rows %}
+          {% set cr = (c.sent_count / c.total_contacts * 100)|int if c.total_contacts else 0 %}
+          <tr>
+            <td class="text-truncate" style="max-width:120px" title="{{ c.name }}">{{ c.name }}</td>
+            <td>{{ c.total_contacts }}</td>
+            <td>{{ c.sent_count }}</td>
+            <td>
+              <div class="d-flex align-items-center gap-1">
+                <div class="progress flex-grow-1" style="height:4px"><div class="progress-bar bg-success" style="width:{{ cr }}%"></div></div>
+                <span>{{ cr }}%</span>
+              </div>
+            </td>
+            <td><span class="badge bg-{{ 'success' if c.status=='completed' else 'primary' if c.status=='running' else 'secondary' }}">{{ c.status|capitalize }}</span></td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if top_contacts %}
+<div class="card">
+  <div class="card-header fw-semibold"><i class="fas fa-users me-2 text-muted"></i>Top Recipients</div>
+  <div class="card-body p-0">
+    <table class="table table-sm mb-0" style="font-size:13px">
+      <thead class="table-light"><tr><th>Contact</th><th>Phone</th><th>Total</th><th>Success Rate</th></tr></thead>
+      <tbody>
+      {% for tc in top_contacts %}
+      {% set rate = (tc[3] / tc[2] * 100)|int if tc[2] else 0 %}
+      <tr>
+        <td class="fw-semibold">{{ tc[1] or '—' }}</td>
+        <td>{{ tc[0] }}</td>
+        <td>{{ tc[2] }}</td>
+        <td>
+          <div class="d-flex align-items-center gap-2">
+            <div class="progress flex-grow-1" style="height:6px;max-width:80px"><div class="progress-bar bg-success" style="width:{{ rate }}%"></div></div>
+            <span>{{ rate }}%</span>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_script %}
+<script>
+const dailyLabels  = {{ daily_rows | map(attribute=0) | list | tojson }};
+const dailySuccess = {{ daily_rows | map(attribute=2) | map('default', 0) | list | tojson }};
+const dailyFailed  = {{ daily_rows | map(attribute=3) | map('default', 0) | list | tojson }};
+new Chart(document.getElementById('dailyChart'), {
+  type:'bar', data:{labels:dailyLabels, datasets:[
+    {label:'Sent', data:dailySuccess, backgroundColor:'#25D366', borderRadius:4},
+    {label:'Failed', data:dailyFailed, backgroundColor:'#f87171', borderRadius:4},
+  ]},
+  options:{responsive:true,plugins:{legend:{position:'top'}},scales:{x:{stacked:true},y:{stacked:true,beginAtZero:true}}}
+});
+
+const statusData = {{ status_breakdown | tojson }};
+new Chart(document.getElementById('statusChart'), {
+  type:'doughnut',
+  data:{labels:Object.keys(statusData).map(s=>s[0].toUpperCase()+s.slice(1)),
+    datasets:[{data:Object.values(statusData),backgroundColor:['#25D366','#4ade80','#a78bfa','#f87171','#fcd34d','#94a3b8'],borderWidth:2}]},
+  options:{responsive:true,plugins:{legend:{position:'bottom'}}}
+});
+
+const hrData   = {{ hourly | tojson }};
+const hrLabels = Array.from({length:24},(_,i)=>`${i}:00`);
+const hrValues = hrLabels.map((_,i)=>hrData[i]||0);
+new Chart(document.getElementById('hourlyChart'), {
+  type:'bar', data:{labels:hrLabels,datasets:[{label:'Messages',data:hrValues,backgroundColor:'#128C7E',borderRadius:3}]},
+  options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}
+});
+</script>
+{% endblock %}

@@ -1,0 +1,383 @@
+{% extends 'base.html' %}
+{% block page_title %}Quick Send{% endblock %}
+{% block extra_head %}
+<style>
+.step-indicator{display:flex;gap:0;margin-bottom:28px}
+.step{flex:1;text-align:center;padding:12px 8px;background:#f8f9fa;border:1px solid #e0e0e0;font-size:13px;cursor:pointer;transition:all .2s}
+.step:first-child{border-radius:10px 0 0 10px}.step:last-child{border-radius:0 10px 10px 0}
+.step.active{background:#25D366;color:#fff;border-color:#25D366;font-weight:700;z-index:1}
+.step.done{background:#e8f5e9;color:#25D366;border-color:#c8e6c9}
+.step-number{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.3);font-size:11px;font-weight:700;margin-right:6px}
+.step.done .step-number{background:#25D366;color:#fff}
+.step-panel{display:none}.step-panel.active{display:block}
+#sendProgressArea{display:none}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="step-indicator">
+  {% for n, label in [(1,'Template'),(2,'Contacts'),(3,'Variables'),(4,'Review & Send')] %}
+  <div class="step {{ 'active' if n==1 }}" id="step-tab-{{ n }}" onclick="goStep({{ n }})">
+    <span class="step-number">{{ n }}</span>{{ label }}
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Step 1 -->
+<div class="step-panel active" id="panel-1">
+  <div class="card mb-3">
+    <div class="card-header fw-semibold"><i class="fas fa-file-alt me-2 text-muted"></i>Choose a Template</div>
+    <div class="card-body">
+      {% if not templates %}
+      <div class="text-center py-4 text-muted">No templates. <a href="/templates">Create one first.</a></div>
+      {% else %}
+      <div class="row g-3" id="templateGrid">
+        {% for t in templates %}
+        <div class="col-md-6 col-lg-4">
+          <div class="template-card" data-id="{{ t.id }}"
+               data-name='{{ t.name|tojson }}'
+               data-content='{{ t.content|tojson }}'
+               data-media-url='{{ (t.media_url or "")|tojson }}'
+               data-vars='{{ (t.variables or [])|tojson }}'
+               onclick="selectTemplate(this)">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+              <div>
+                <div class="fw-semibold" style="font-size:14px">{{ t.name }}</div>
+                <span class="badge bg-light text-dark" style="font-size:10px">{{ t.category }}</span>
+              </div>
+              <div class="template-check" style="color:#25D366;font-size:18px;display:none"><i class="fas fa-check-circle"></i></div>
+            </div>
+            <div class="template-preview">{{ t.content[:120] }}{{ '…' if t.content|length > 120 }}</div>
+            {% if t.variables %}
+            <div class="mt-2">{% for v in t.variables %}<span class="var-badge">{{'{{'}}{{ v }}{{'}}'}}</span>{% endfor %}</div>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="d-flex justify-content-end">
+    <button class="btn btn-wa" onclick="nextStep(1)" id="s1Next" disabled>Next: Choose Contacts <i class="fas fa-arrow-right ms-2"></i></button>
+  </div>
+</div>
+
+<!-- Step 2 -->
+<div class="step-panel" id="panel-2">
+  <div class="card mb-3">
+    <div class="card-header">
+      <div class="d-flex align-items-center gap-3 flex-wrap">
+        <span class="fw-semibold"><i class="fas fa-address-book me-2 text-muted"></i>Select Recipients</span>
+        <div class="d-flex gap-2 ms-auto flex-wrap">
+          <input type="text" class="form-control form-control-sm" id="contactSearch" placeholder="Search…" oninput="filterContacts()" style="width:180px">
+          <select class="form-select form-select-sm" id="groupFilter" onchange="filterContacts()" style="width:140px">
+            <option value="">All Groups</option>
+            {% for g in groups %}<option value="{{ g }}">{{ g }}</option>{% endfor %}
+          </select>
+          <button class="btn btn-sm btn-outline-secondary" onclick="selectAllContacts(true)">All</button>
+          <button class="btn btn-sm btn-outline-secondary" onclick="selectAllContacts(false)">None</button>
+        </div>
+      </div>
+      {% if group_stats %}
+      <div class="mt-2 pt-2 border-top d-flex flex-wrap gap-1 align-items-center">
+        <span class="text-muted small me-1">Quick select:</span>
+        {% for g, cnt in group_stats %}
+        <button type="button" class="btn btn-xs btn-outline-secondary group-sel-btn" data-group="{{ g }}" onclick="selectByGroup({{ g|tojson }})">
+          {{ g }} <span class="badge bg-secondary ms-1">{{ cnt }}</span>
+        </button>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    <div class="card-body p-0">
+      <div style="max-height:380px;overflow-y:auto">
+        <table class="table table-hover mb-0" style="font-size:13px">
+          <thead class="table-light sticky-top"><tr>
+            <th width="40"><input type="checkbox" id="allCheck" onchange="selectAllContacts(this.checked)"></th>
+            <th>Name</th><th>Phone</th><th>Group</th>
+          </tr></thead>
+          <tbody id="contactTableBody">
+          {% for c in contacts %}
+          <tr class="contact-row" data-name="{{ (c.name or '')|lower }}" data-phone="{{ c.phone }}" data-group="{{ c.group_name or '' }}">
+            <td><input type="checkbox" class="contact-sel" value="{{ c.id }}" data-name="{{ c.name or '' }}" data-phone="{{ c.phone }}" data-group="{{ c.group_name or '' }}" onchange="updateSelectedCount()"></td>
+            <td class="fw-semibold">{{ c.name or '—' }}</td>
+            <td>{{ c.phone }}</td>
+            <td><span class="badge bg-light text-dark">{{ c.group_name or '' }}</span></td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card-footer d-flex align-items-center gap-3" style="font-size:13px">
+      <strong id="selectedCount">0</strong> of {{ contacts|length }} selected
+    </div>
+  </div>
+  <div class="d-flex justify-content-between">
+    <button class="btn btn-light" onclick="goStep(1)"><i class="fas fa-arrow-left me-2"></i>Back</button>
+    <button class="btn btn-wa" onclick="nextStep(2)" id="s2Next" disabled>Next: Variables <i class="fas fa-arrow-right ms-2"></i></button>
+  </div>
+</div>
+
+<!-- Step 3 -->
+<div class="step-panel" id="panel-3">
+  <div class="card mb-3">
+    <div class="card-header fw-semibold"><i class="fas fa-magic me-2 text-muted"></i>Set Variable Values</div>
+    <div class="card-body">
+      <div id="noVarsMsg" class="alert alert-success"><i class="fas fa-check-circle me-2"></i>No variables — nothing to fill in!</div>
+      <div id="varsForm"></div>
+      <div class="mt-3" id="msgPreviewBox">
+        <label class="form-label fw-semibold">Message Preview</label>
+        <div class="p-3" style="background:#e2f3ec;border-radius:10px;border-left:4px solid #25D366">
+          <div style="font-size:11px;color:#888;margin-bottom:6px">📱 Preview (first recipient)</div>
+          <div id="msgPreview" style="white-space:pre-wrap;font-size:14px"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="d-flex justify-content-between">
+    <button class="btn btn-light" onclick="goStep(2)"><i class="fas fa-arrow-left me-2"></i>Back</button>
+    <button class="btn btn-wa" onclick="nextStep(3)">Review & Send <i class="fas fa-arrow-right ms-2"></i></button>
+  </div>
+</div>
+
+<!-- Step 4 -->
+<div class="step-panel" id="panel-4">
+  <div class="card mb-3">
+    <div class="card-header fw-semibold"><i class="fas fa-paper-plane me-2 text-muted"></i>Review & Send</div>
+    <div class="card-body">
+      <div class="row g-3 mb-4">
+        <div class="col-md-6"><div class="p-3 border rounded-3"><div class="text-muted mb-1" style="font-size:12px">Template</div><div class="fw-bold" id="reviewTemplateName">—</div></div></div>
+        <div class="col-md-6"><div class="p-3 border rounded-3"><div class="text-muted mb-1" style="font-size:12px">Recipients</div><div class="fw-bold" id="reviewContactCount">0</div></div></div>
+        <div class="col-12">
+          <label class="form-label fw-semibold">Campaign Name <small class="text-muted fw-normal">(optional)</small></label>
+          <input type="text" class="form-control" id="campaignName" placeholder="e.g. Diwali Sale 2024">
+        </div>
+        <div class="col-12">
+          <label class="form-label fw-semibold">Message Preview</label>
+          <div class="p-3" style="background:#e2f3ec;border-radius:10px;border-left:4px solid #25D366">
+            <div id="reviewMediaPreview" style="margin-bottom:8px;display:none"></div>
+            <div id="reviewMsgPreview" style="white-space:pre-wrap;font-size:14px"></div>
+          </div>
+        </div>
+        {% set wa = get_wa_status() %}
+        <div class="col-md-8">
+          {% if wa.get('status') == 'ready' %}
+          <div class="alert alert-success mb-0" style="font-size:13px"><i class="fab fa-whatsapp me-2"></i><strong>Connected:</strong> Sending from +{{ wa.get('phone','') }}</div>
+          {% else %}
+          <div class="alert alert-warning mb-0" style="font-size:13px"><i class="fas fa-exclamation-circle me-2"></i><strong>WhatsApp not connected.</strong> <a href="/whatsapp" class="alert-link">Connect first.</a></div>
+          {% endif %}
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Schedule <small class="text-muted fw-normal">(optional)</small></label>
+          <input type="datetime-local" class="form-control" id="scheduledAt" min="{{ now }}">
+          <div class="form-text">Leave blank to send immediately.</div>
+        </div>
+      </div>
+      <div class="d-grid">
+        <button class="btn btn-wa btn-lg" id="sendNowBtn" onclick="queueAndSend()"><i class="fas fa-paper-plane me-2"></i>Send Now</button>
+      </div>
+    </div>
+  </div>
+  <button class="btn btn-light" onclick="goStep(3)"><i class="fas fa-arrow-left me-2"></i>Back</button>
+</div>
+
+<!-- Progress -->
+<div id="sendProgressArea">
+  <div class="card mb-3">
+    <div class="card-header fw-semibold" id="progressHeader"><i class="fas fa-spinner fa-spin me-2"></i>Sending Messages…</div>
+    <div class="card-body">
+      <div class="d-flex justify-content-between mb-1" style="font-size:13px">
+        <span>Progress: <strong id="progressText">0 / 0</strong></span>
+        <span id="progressPct">0%</span>
+      </div>
+      <div class="progress mb-4"><div class="progress-bar" id="progressBar" style="width:0%"></div></div>
+      <div class="d-flex gap-4 mb-2" style="font-size:13px;font-weight:600">
+        <span class="text-success"><i class="fas fa-check-circle me-1"></i>Sent: <span id="cntSuccess">0</span></span>
+        <span class="text-danger"><i class="fas fa-times-circle me-1"></i>Failed: <span id="cntFailed">0</span></span>
+        <span class="text-muted">Remaining: <span id="cntRemaining">0</span></span>
+      </div>
+    </div>
+  </div>
+  <div id="sendDoneArea" style="display:none">
+    <div class="alert alert-success d-flex align-items-center gap-3">
+      <i class="fas fa-check-circle fa-2x"></i>
+      <div><strong>Campaign Complete!</strong><div style="font-size:13px">Sent: <span id="finalSuccess">0</span> | Failed: <span id="finalFailed">0</span></div></div>
+      <a href="/campaigns" class="btn btn-sm btn-outline-success ms-auto">View Campaigns</a>
+    </div>
+    <button class="btn btn-wa" onclick="location.reload()"><i class="fas fa-redo me-2"></i>Send Another</button>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_script %}
+<script>
+let selectedTemplate = null, selectedContacts = [], varValues = {};
+
+function goStep(n) {
+  document.querySelectorAll('.step-panel').forEach((p,i)=>p.classList.toggle('active',i+1===n));
+  document.querySelectorAll('.step').forEach((s,i)=>{s.classList.toggle('active',i+1===n);s.classList.toggle('done',i+1<n);});
+}
+function nextStep(from) {
+  if (from===1){if(!selectedTemplate)return alert('Select a template.');buildVariableForm();goStep(2);}
+  else if(from===2){selectedContacts=getSelectedContacts();if(!selectedContacts.length)return alert('Select at least one contact.');buildVariableForm();goStep(3);}
+  else if(from===3){collectVarValues();buildReviewStep();goStep(4);}
+}
+function selectTemplate(card) {
+  document.querySelectorAll('.template-card').forEach(c=>{c.classList.remove('selected');c.querySelector('.template-check').style.display='none';});
+  card.classList.add('selected');card.querySelector('.template-check').style.display='';
+  try {
+    selectedTemplate={
+      id:       card.dataset.id,
+      name:     JSON.parse(card.dataset.name     || '""'),
+      content:  JSON.parse(card.dataset.content  || '""'),
+      mediaUrl: JSON.parse(card.dataset.mediaUrl || '""') || '',
+      vars:     JSON.parse(card.dataset.vars     || '[]'),
+    };
+  } catch(e) { console.error('selectTemplate parse error', e, card.dataset); return; }
+  document.getElementById('s1Next').disabled=false;
+}
+function filterContacts(){
+  const q=document.getElementById('contactSearch').value.toLowerCase();
+  const gr=document.getElementById('groupFilter').value.toLowerCase();
+  document.querySelectorAll('.contact-row').forEach(row=>{
+    row.style.display=(!q||row.dataset.name.includes(q)||row.dataset.phone.includes(q))&&(!gr||row.dataset.group.toLowerCase()===gr)?'':'none';
+  });updateSelectedCount();
+}
+
+function selectByGroup(groupName) {
+  // Toggle: if all in this group already checked → uncheck, else check all
+  const rows = [...document.querySelectorAll(`.contact-row[data-group="${CSS.escape(groupName)}"]`)];
+  const allChecked = rows.every(r => r.querySelector('.contact-sel').checked);
+  rows.forEach(r => r.querySelector('.contact-sel').checked = !allChecked);
+  // Highlight active group button
+  document.querySelectorAll('.group-sel-btn').forEach(b => {
+    b.classList.toggle('btn-secondary',    b.dataset.group === groupName && !allChecked);
+    b.classList.toggle('btn-outline-secondary', b.dataset.group !== groupName || allChecked);
+  });
+  updateSelectedCount();
+}
+function selectAllContacts(checked){
+  document.querySelectorAll('.contact-row:not([style*="display: none"]) .contact-sel').forEach(cb=>cb.checked=checked);
+  document.getElementById('allCheck').checked=checked;updateSelectedCount();
+}
+function updateSelectedCount(){
+  const n=document.querySelectorAll('.contact-sel:checked').length;
+  document.getElementById('selectedCount').textContent=n;
+  document.getElementById('s2Next').disabled=n===0;
+}
+function getSelectedContacts(){
+  return [...document.querySelectorAll('.contact-sel:checked')].map(cb=>({id:cb.value,name:cb.dataset.name,phone:cb.dataset.phone,group:cb.dataset.group}));
+}
+function buildVariableForm(){
+  if(!selectedTemplate)return;
+  const vars=selectedTemplate.vars,box=document.getElementById('varsForm'),noV=document.getElementById('noVarsMsg');
+  if(!vars.length){noV.style.display='';box.innerHTML='';updateMsgPreview();return;}
+  noV.style.display='none';
+  const fc=selectedContacts[0]||{};
+  box.innerHTML=vars.map(v=>`<div class="mb-3 row align-items-center">
+    <label class="col-sm-3 col-form-label fw-semibold"><span class="var-badge">{{'{{'}}${v}{{'}}'}}</span></label>
+    <div class="col-sm-4"><select class="form-select form-select-sm" id="varSrc_${v}" onchange="updateVarRow('${v}')">
+      <option value="custom">Custom Value</option><option value="contact_name">Contact Name</option><option value="contact_phone">Contact Phone</option>
+    </select></div>
+    <div class="col-sm-5"><input type="text" class="form-control form-control-sm" id="varVal_${v}" placeholder="Value" oninput="updateMsgPreview()"></div>
+  </div>`).join('');
+  vars.forEach(v=>{
+    if(v==='name'||v==='customer_name'){document.getElementById(`varSrc_${v}`).value='contact_name';document.getElementById(`varVal_${v}`).value=fc.name||'';document.getElementById(`varVal_${v}`).disabled=true;}
+    else if(v==='phone'){document.getElementById(`varSrc_${v}`).value='contact_phone';document.getElementById(`varVal_${v}`).value=fc.phone||'';document.getElementById(`varVal_${v}`).disabled=true;}
+  });
+  updateMsgPreview();
+}
+function updateVarRow(v){
+  const src=document.getElementById(`varSrc_${v}`).value,input=document.getElementById(`varVal_${v}`),fc=selectedContacts[0]||{};
+  if(src==='contact_name'){input.value=fc.name||'';input.disabled=true;}
+  else if(src==='contact_phone'){input.value=fc.phone||'';input.disabled=true;}
+  else{input.value='';input.disabled=false;input.focus();}
+  updateMsgPreview();
+}
+function collectVarValues(){
+  varValues={};
+  (selectedTemplate?.vars||[]).forEach(v=>{varValues[v]={src:document.getElementById(`varSrc_${v}`)?.value||'custom',value:document.getElementById(`varVal_${v}`)?.value||''};});
+}
+function updateMsgPreview(){
+  if(!selectedTemplate)return;
+  let msg=selectedTemplate.content;
+  (selectedTemplate.vars||[]).forEach(v=>{
+    const src=document.getElementById(`varSrc_${v}`)?.value||'custom';
+    const fc=selectedContacts[0]||{};
+    let val=document.getElementById(`varVal_${v}`)?.value||'';
+    if(src==='contact_name')val=fc.name||('{{'+v+'}}');
+    else if(src==='contact_phone')val=fc.phone||('{{'+v+'}}');
+    msg=msg.replaceAll('{{'+v+'}}',val||('{{'+v+'}}'));
+  });
+  document.getElementById('msgPreview').textContent=msg;
+}
+function buildReviewStep(){
+  document.getElementById('reviewTemplateName').textContent=selectedTemplate?.name||'—';
+  document.getElementById('reviewContactCount').textContent=selectedContacts.length+' contacts';
+  const fc=selectedContacts[0]||{};
+  let msg=selectedTemplate?.content||'';
+  Object.entries(varValues).forEach(([k,cfg])=>{
+    const val=cfg.src==='contact_name'?fc.name:cfg.src==='contact_phone'?fc.phone:cfg.value;
+    msg=msg.replaceAll('{{'+k+'}}',val||'');
+  });
+  document.getElementById('reviewMsgPreview').textContent=msg;
+  const mu=selectedTemplate?.mediaUrl||'';
+  const mb=document.getElementById('reviewMediaPreview');
+  if(mu){const ext=mu.split('.').pop().toLowerCase().split('?')[0];
+    mb.innerHTML=['jpg','jpeg','png','gif','webp'].includes(ext)?`<img src="${escHtml(mu)}" style="max-height:140px;border-radius:8px;max-width:100%;object-fit:contain">`:`<span class="badge bg-secondary"><i class="fas fa-file me-1"></i>${escHtml(mu.split('/').pop())}</span>`;
+    mb.style.display='';}else mb.style.display='none';
+}
+
+let isSending=false;
+async function queueAndSend(){
+  if(isSending)return;if(!selectedTemplate||!selectedContacts.length)return;
+  collectVarValues();isSending=true;
+  const varMappings={};(selectedTemplate.vars||[]).forEach(v=>varMappings[v]=varValues[v]||{src:'custom',value:''});
+  document.querySelectorAll('.step-panel,.step-indicator').forEach(el=>el.style.display='none');
+  document.getElementById('sendProgressArea').style.display='';
+  document.getElementById('sendDoneArea').style.display='none';
+  const total=selectedContacts.length;
+  document.getElementById('progressText').textContent=`0 / ${total}`;
+  document.getElementById('cntRemaining').textContent=total;
+  const fd=csrfFd();
+  fd.append('template_id',selectedTemplate.id);
+  fd.append('campaign_name',document.getElementById('campaignName').value.trim());
+  fd.append('contact_ids',JSON.stringify(selectedContacts.map(c=>c.id)));
+  fd.append('var_mappings',JSON.stringify(varMappings));
+  fd.append('media_url',selectedTemplate.mediaUrl||'');
+  const sched=(document.getElementById('scheduledAt')?.value||'').trim();
+  if(sched)fd.append('scheduled_at',sched);
+  let createRes;
+  try{const r=await fetch('/api/campaign/create',{method:'POST',body:fd});createRes=await r.json();}
+  catch(e){alert('Failed to create campaign: '+e.message);isSending=false;return;}
+  if(!createRes.success){alert('Error: '+(createRes.error||'Unknown'));isSending=false;return;}
+  if(createRes.status==='scheduled'){alert('Campaign scheduled!');window.location.href='/campaigns';return;}
+  const cid=createRes.campaign_id;
+  const poll=async()=>{
+    try{
+      const r=await fetch(`/api/campaign/${cid}/progress`);const d=await r.json();
+      if(!d.success){setTimeout(poll,2000);return;}
+      const pct=total>0?Math.round((d.sent+d.failed)/total*100):0;
+      document.getElementById('progressBar').style.width=pct+'%';
+      document.getElementById('progressText').textContent=`${d.sent+d.failed} / ${total}`;
+      document.getElementById('progressPct').textContent=pct+'%';
+      document.getElementById('cntSuccess').textContent=d.sent;
+      document.getElementById('cntFailed').textContent=d.failed;
+      document.getElementById('cntRemaining').textContent=d.remaining;
+      if(d.done){isSending=false;document.getElementById('finalSuccess').textContent=d.sent;document.getElementById('finalFailed').textContent=d.failed;document.getElementById('sendDoneArea').style.display='';document.getElementById('progressHeader').innerHTML='<i class="fas fa-check-circle text-success me-2"></i>Campaign Complete!';}
+      else setTimeout(poll,1200);
+    }catch(e){setTimeout(poll,2000);}
+  };
+  poll();
+}
+
+{% if preselect %}
+(function(){const c=document.querySelector('.template-card[data-id="{{ preselect }}"]');if(c)selectTemplate(c);})();
+{% endif %}
+{% if prefill %}
+(function(){document.querySelectorAll('.contact-sel').forEach(cb=>{if(cb.dataset.phone==='{{ prefill }}'){cb.checked=true;updateSelectedCount();}});})();
+{% endif %}
+</script>
+{% endblock %}

@@ -1,0 +1,174 @@
+{% extends 'base.html' %}
+{% block page_title %}Inbox{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center gap-3 mb-4 flex-wrap">
+  <form class="d-flex gap-2 flex-grow-1" method="GET">
+    <input type="text" class="form-control form-control-sm" name="q" placeholder="Search name / phone / message…" value="{{ search }}" style="max-width:260px">
+    <select class="form-select form-select-sm" name="filter" style="max-width:150px" onchange="this.form.submit()">
+      <option value="">All</option>
+      <option value="unread"  {{ 'selected' if filter_=='unread' }}>Unread {{ ('(' + unread|string + ')') if unread else '' }}</option>
+      <option value="replied" {{ 'selected' if filter_=='replied' }}>Replied</option>
+    </select>
+    <button class="btn btn-sm btn-outline-secondary"><i class="fas fa-search"></i></button>
+    {% if search or filter_ %}<a href="/inbox" class="btn btn-sm btn-outline-secondary"><i class="fas fa-times"></i></a>{% endif %}
+  </form>
+  {% if unread %}
+  <button class="btn btn-sm btn-outline-primary" onclick="markAllRead()"><i class="fas fa-check-double me-1"></i>Mark All Read</button>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="fas fa-inbox me-2 text-muted"></i>Messages <span class="badge bg-secondary ms-1">{{ total }}</span>
+    {% if unread %}<span class="badge bg-danger ms-1">{{ unread }} unread</span>{% endif %}</span>
+  </div>
+  <div class="card-body p-0">
+    {% if not messages %}
+    <div class="text-center py-5 text-muted">
+      <i class="fas fa-inbox fa-4x mb-3 d-block" style="color:#ddd"></i>No messages yet.
+    </div>
+    {% else %}
+    {% for m in messages %}
+    {% set display_name = m.from_name or contact_map.get(m.from_phone) or '' %}
+    <div class="p-3 border-bottom {{ 'bg-light' if not m.is_read }}" id="msg_{{ m.id }}">
+      <div class="d-flex gap-3 align-items-start">
+
+        <!-- Avatar -->
+        <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+             style="width:44px;height:44px;background:#25D366;color:#fff;font-size:17px;font-weight:700">
+          {{ (display_name or m.from_phone)[0]|upper }}
+        </div>
+
+        <div class="flex-grow-1 min-w-0">
+
+          <!-- Header row: name + phone + badges + time -->
+          <!-- E.164 valid: '+' + 7–15 digits. Anything outside that range is a garbled JID. -->
+          {% set _digits = m.from_phone.lstrip('+') if m.from_phone else '' %}
+          {% set phone_valid = (_digits | length >= 7) and (_digits | length <= 15) and _digits.isdigit() %}
+          <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+            <div>
+              {% if display_name %}
+                <span class="fw-semibold" style="font-size:14px">{{ display_name }}</span>
+                {% if phone_valid %}
+                <small class="text-muted ms-2" style="font-size:12px"><i class="fas fa-phone-alt me-1" style="font-size:10px"></i>{{ m.from_phone }}</small>
+                {% endif %}
+              {% else %}
+                {% if phone_valid %}
+                <span class="fw-semibold" style="font-size:14px"><i class="fas fa-phone-alt me-1 text-muted" style="font-size:11px"></i>{{ m.from_phone }}</span>
+                {% else %}
+                <span class="fw-semibold" style="font-size:14px">Unknown</span>
+                {% endif %}
+                <small class="text-muted ms-1" style="font-size:11px">(not in contacts)</small>
+              {% endif %}
+              {% if not m.is_read %}<span class="badge bg-danger ms-1" style="font-size:9px">NEW</span>{% endif %}
+              {% if m.replied_at %}<span class="badge bg-success ms-1" style="font-size:9px">REPLIED</span>{% endif %}
+            </div>
+            <small class="text-muted flex-shrink-0" style="font-size:12px">{{ format_date(m.received_at) }}</small>
+          </div>
+
+          <!-- Message body -->
+          <div class="mt-1 mb-2" style="font-size:13px;color:#222;white-space:pre-wrap;word-break:break-word">{% if m.message_body %}{{ m.message_body|e|replace('\n','<br>')|safe }}{% else %}<span class="text-muted fst-italic">(no text)</span>{% endif %}</div>
+
+          <!-- Action buttons -->
+          <div class="d-flex gap-2 flex-wrap align-items-center">
+            <button class="btn btn-xs btn-wa" onclick="openReply({{ m.id }}, {{ (display_name or m.from_phone)|tojson }}, {{ m.from_phone|tojson }})">
+              <i class="fas fa-reply me-1"></i>Reply
+            </button>
+            {% if not display_name %}
+            <button class="btn btn-xs btn-outline-secondary" onclick="saveContact({{ m.from_phone|tojson }})">
+              <i class="fas fa-user-plus me-1"></i>Save Contact
+            </button>
+            {% endif %}
+            <button class="btn btn-xs btn-outline-danger ms-auto" onclick="deleteMsg({{ m.id }})"><i class="fas fa-trash"></i></button>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+    {% endif %}
+  </div>
+
+  {% if pg.total_pages > 1 %}
+  <div class="card-footer">
+    <nav><ul class="pagination pagination-sm mb-0 justify-content-center">
+      <li class="page-item {{ 'disabled' if not pg.has_prev }}">
+        <a class="page-link" href="?page={{ pg.current-1 }}&q={{ search }}&filter={{ filter_ }}">«</a>
+      </li>
+      {% for p in range([1, pg.current-2]|max, [pg.total_pages, pg.current+2]|min + 1) %}
+      <li class="page-item {{ 'active' if p==pg.current }}">
+        <a class="page-link" href="?page={{ p }}&q={{ search }}&filter={{ filter_ }}">{{ p }}</a>
+      </li>
+      {% endfor %}
+      <li class="page-item {{ 'disabled' if not pg.has_next }}">
+        <a class="page-link" href="?page={{ pg.current+1 }}&q={{ search }}&filter={{ filter_ }}">»</a>
+      </li>
+    </ul></nav>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Reply Modal -->
+<div class="modal fade" id="replyModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="fas fa-reply me-2"></i>Reply to <span id="replyTo"></span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-2 p-2 rounded bg-light" style="font-size:12px">
+          <i class="fas fa-phone-alt me-1 text-muted"></i><span id="replyPhone" class="text-muted"></span>
+        </div>
+        <textarea class="form-control" id="replyText" rows="4" placeholder="Type your reply…"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-wa" onclick="sendReply()"><i class="fas fa-paper-plane me-2"></i>Send</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_script %}
+<script>
+let activeReplyId = null;
+
+function openReply(id, displayName, phone) {
+  activeReplyId = id;
+  document.getElementById('replyTo').textContent   = displayName;
+  document.getElementById('replyPhone').textContent = phone;
+  document.getElementById('replyText').value = '';
+  new bootstrap.Modal(document.getElementById('replyModal')).show();
+}
+
+async function sendReply() {
+  const text = document.getElementById('replyText').value.trim();
+  if (!text) return;
+  const fd = csrfFd();
+  fd.append('action','reply'); fd.append('inbox_id', activeReplyId); fd.append('message', text);
+  const r = await fetch('/api/inbox/action', {method:'POST', body:fd});
+  const d = await r.json();
+  if (d.success) { bootstrap.Modal.getInstance(document.getElementById('replyModal')).hide(); location.reload(); }
+  else alert(d.error || 'Failed to send');
+}
+
+async function markAllRead() {
+  const fd = csrfFd(); fd.append('action','mark_all_read');
+  await fetch('/api/inbox/action', {method:'POST', body:fd});
+  location.reload();
+}
+
+async function deleteMsg(id) {
+  if (!confirm('Delete this message?')) return;
+  const fd = csrfFd(); fd.append('action','delete'); fd.append('id', id);
+  await fetch('/api/inbox/action', {method:'POST', body:fd});
+  document.getElementById('msg_' + id)?.remove();
+}
+
+function saveContact(phone) {
+  window.location.href = '/contacts?prefill=' + encodeURIComponent(phone);
+}
+</script>
+{% endblock %}
