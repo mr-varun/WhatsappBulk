@@ -1,124 +1,75 @@
-# WhatsappBulk
+# WhatsappBulk Connector
 
-A free, open-source **WhatsApp bulk messaging and auto-reply app** that runs on your own Windows PC.
-Connect your WhatsApp by scanning a QR code, keep your customer or student contacts in groups, and
-send personalised messages, photos and documents to all of them, with a safe delay between
-messages, live progress, an inbox for replies and keyword auto-replies.
+Links **WhatsApp** to a website, so a team can chat with customers and students from the website,
+each person through **their own WhatsApp connection**. The connector runs quietly on a Windows PC;
+everything people see and use is on the website.
 
-Made for a small computer-training institute and net café to message its own students and
-customers, then shared as open source.
-
-> **Your data stays on your PC.** The app only listens on `127.0.0.1`. Contacts, messages and the
-> WhatsApp login are stored in the `data/` folder next to the app, never on someone else's server.
-
-## Features
-
-- **Connect WhatsApp** by scanning a QR code (like WhatsApp Web). Disconnect any time.
-- **Contacts**: add by hand, **import CSV**, export CSV, keep them in **groups**, add custom fields,
-  or **import members of one of your WhatsApp groups**.
-- **Message templates** with variables such as `{{name}}`, filled in for each contact.
-- **Bulk send / campaigns**: pick a group, a template and an optional photo, PDF or other file;
-  **schedule** it for later; set the **delay between messages**; watch live progress;
-  **pause, resume, cancel or retry** failed numbers.
-- **Inbox** for incoming replies, and **auto-reply** rules by keyword.
-- **History and reports**: every message with its status, CSV export, and sent / failed statistics.
-- **Media library** for images and documents you send often.
-- **Settings**: app name, company name, sending delay, WhatsApp service address.
-- **Windows EXE** build (PyInstaller), so the shop PC does not need Python.
-
-## How it works
+Built for a computer-training institute and net café, shared as open source (MIT).
 
 ```
-Browser ──► Flask app (Python, 127.0.0.1:5000)  ──►  whatsapp-service (Node.js, 127.0.0.1:3000)
-             contacts, templates, campaigns,          whatsapp-web.js: QR login, send,
-             inbox, reports  (SQLite)                 groups, incoming messages ──► webhook back
+Customer's WhatsApp ──► Connector on a PC ──(HTTPS, outgoing only)──► Website
+                        holds the WhatsApp link       chats, inbox, contacts, admin overview
+                        (Baileys, no browser)  ◄──    messages people typed and pressed Send
 ```
 
-`main.py` starts the Node.js service, starts the Flask app and opens the browser.
+- **No browser inside, no open ports.** The connector talks to WhatsApp directly with
+  [Baileys](https://github.com/WhiskeySockets/Baileys) and only makes outgoing HTTPS calls to the website.
+- **Several connections on one PC.** Each website user (admin, each staff member) links separately;
+  the same WhatsApp number may be linked in several places (WhatsApp allows 4 linked devices per number).
+- **Sends only what the website queued.** A person types the message on the website and presses Send.
+- **Incoming photos, PDFs and voice notes** are uploaded to the website's private storage.
+- **Private by design.** WhatsApp login data stays in the connector's `data` folder on that PC.
 
-## Download (Windows 10 / 11)
+## Install (Windows 10 / 11)
 
-1. Download **`WhatsappBulk-win-x64.zip`** from the
-   [latest release](https://github.com/mr-varun/WhatsappBulk/releases/latest).
-2. Unzip it to a folder, for example `C:\WhatsappBulk`, and run **`WhatsappBulk.exe`**.
-   Nothing else to install: Node.js is included, and WhatsApp runs in the PC's own
-   Microsoft Edge or Google Chrome. If Windows says *"Windows protected your PC"*, click
-   **More info → Run anyway**.
-3. The browser opens at `http://127.0.0.1:5000`. Log in with **`admin` / `admin123`** and
-   **change the password** in Settings, then open **WhatsApp** and scan the QR code with your phone
-   (WhatsApp → Linked devices → Link a device).
+1. Download **`WhatsappBulk-Connector-win-x64.zip`** from the
+   [latest release](https://github.com/mr-varun/WhatsappBulk/releases/latest) and unzip it, for example to
+   `C:\WhatsappBulk-Connector`.
+2. Double-click **`Install.cmd`**. The connector starts, starts again with Windows from now on, and opens
+   its page at **http://127.0.0.1:47800**. Node.js is included.
+3. On the website open **Staff Tools → WhatsApp → Connect my WhatsApp**. You get a 6-digit code.
+4. Type the code in the connector page under **Add connection**.
+5. A QR code appears **on the website**. On the phone: WhatsApp → **Linked devices** → **Link a device** → scan it.
 
-**Updating:** unzip the new version to a new folder and copy your old `data` folder into it.
+`Uninstall.cmd` stops it and removes it from start-up. To disconnect a WhatsApp, press **Disconnect** on the
+website (the connector then logs that device out and forgets it).
 
-## Install and run (from source)
-
-Requirements: Windows 10/11, **Python 3.10+**, **Node.js 18+** (with Google Chrome or Edge installed).
+## For developers
 
 ```powershell
-git clone https://github.com/mr-varun/WhatsappBulk.git
-cd WhatsappBulk
-
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-
-cd whatsapp-service
+cd connector
 npm install
-cd ..
-
-python main.py
+node src/index.js --open        # page on http://127.0.0.1:47800
 ```
 
-The browser opens at `http://127.0.0.1:5000`. Log in with **`admin` / `admin123`** and
-**change the password straight away** in Settings. Then open **WhatsApp**, scan the QR code with
-your phone (WhatsApp → Linked devices → Link a device), and you are ready.
+Settings and linked connections are saved in `data/connector/config.json` (`site` = the website address,
+`port` = local page port). `WB_DATA_DIR` overrides the data folder.
 
-## Build the Windows EXE
+### Website API (implemented by the website)
 
-```powershell
-build.cmd
-```
+| Call | Body | Answer |
+|---|---|---|
+| `POST /api/wa/pair` | `{code, device}` | `{session_id, token, owner}` |
+| `POST /api/wa/sync` | `{session_id, token, status, qr, phone, name, version, error, events[]}` | `{outbox[], command, poll}` |
+| `POST /api/wa/media` | multipart `session_id, token, file, mime, filename` | `{media}` |
 
-The app is created in `dist\WhatsappBulk\`. Your data is kept in `dist\WhatsappBulk\data\`, so back
-that folder up and keep it private.
+`status`: `connecting` · `qr` · `connected` · `logged_out`. Events: `in` (incoming), `out_phone`
+(typed on the phone), `ack` (delivered / read), `result` (outcome of an outbox message). Commands:
+`logout` (log this device out), `forget` (remove it from the PC).
 
-**Publishing a release:** push a tag such as `v2.1.0`. The `release` workflow builds the EXE, adds
-the WhatsApp service and a Node.js runtime, and publishes `WhatsappBulk-win-x64.zip` to GitHub
-Releases.
+**Release:** push a tag such as `v3.0.0`; the `release` workflow builds the ZIP with Node.js and publishes it.
 
-## Contact CSV format
+## Earlier version
 
-```csv
-name,phone,email,group_name,custom1,custom2,custom3
-Ravi Kumar,919845012345,ravi@example.com,DCA Batch,,,
-```
-
-Phone numbers need the country code (for India `91…`), with no `+` or spaces.
+Version 2 was a stand-alone Flask app using whatsapp-web.js. It is kept on the
+[`legacy-v2`](https://github.com/mr-varun/WhatsappBulk/tree/legacy-v2) branch and release
+[`v2.1.0`](https://github.com/mr-varun/WhatsappBulk/releases/tag/v2.1.0).
 
 ## Please use it responsibly
 
-- Message only people who **know you and agreed** to receive messages: your students and
-  customers. Do not use it for spam.
-- WhatsApp does not officially support automation on personal accounts. Sending to many new numbers
-  quickly can get a number **restricted or banned**. Keep a delay of a few seconds, start small,
-  and use a number you can afford to lose.
-- This project is not affiliated with WhatsApp or Meta. It uses
-  [whatsapp-web.js](https://github.com/pedroslopez/whatsapp-web.js).
-
-## Keep these private
-
-Never share or upload `data/` or `instance/`. They contain your **WhatsApp login session**,
-your database of contacts and messages, and the app's secret key. They are listed in
-`.gitignore`.
-
-## Project layout
-
-| Path | What it is |
-|---|---|
-| `main.py` | Starts the Node service and the Flask app, opens the browser |
-| `app/` | Flask app: blueprints (contacts, templates, send, campaigns, inbox, auto-reply, history, reports, media, WhatsApp, settings), models, campaign worker |
-| `whatsapp-service/` | Node.js REST service around whatsapp-web.js (QR, send, groups, incoming webhook) |
-| `pyinstaller.spec`, `build.cmd` | Windows EXE build |
+Message only people who know you and want to hear from you. WhatsApp does not officially support
+automation on personal accounts; sending to many unknown numbers quickly can get a number restricted.
+Not affiliated with WhatsApp or Meta.
 
 ## License
 
