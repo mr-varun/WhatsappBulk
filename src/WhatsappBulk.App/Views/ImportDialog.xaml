@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="WhatsappBulk.App.Views.ImportDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    PrimaryButtonText="Import"
+    CloseButtonText="Cancel"
+    DefaultButton="Primary"
+    PrimaryButtonClick="Import_Click">
+
+    <ScrollViewer MaxHeight="600" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="14" Width="500" Padding="0,0,12,0">
+
+            <!-- From a file: which column is what -->
+            <StackPanel x:Name="FilePanel" Spacing="10" Visibility="Collapsed">
+                <TextBlock x:Name="FileName" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                <CheckBox x:Name="HeaderCheck" Content="The first row has headings (Name, Mobile…)" Click="HeaderCheck_Click" />
+                <TextBlock Text="Which column has what? (filled in for you — change if needed)" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Grid x:Name="MapGrid" ColumnSpacing="12" RowSpacing="8">
+                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                    <ComboBox x:Name="PhoneCol" Header="WhatsApp number *" HorizontalAlignment="Stretch" SelectionChanged="Map_Changed" />
+                    <ComboBox x:Name="NameCol" Grid.Column="1" Header="Name" HorizontalAlignment="Stretch" SelectionChanged="Map_Changed" />
+                    <ComboBox x:Name="EmailCol" Grid.Row="1" Header="Email" HorizontalAlignment="Stretch" SelectionChanged="Map_Changed" />
+                    <ComboBox x:Name="NotesCol" Grid.Row="1" Grid.Column="1" Header="Notes" HorizontalAlignment="Stretch" SelectionChanged="Map_Changed" />
+                    <ComboBox x:Name="Custom1Col" Grid.Row="2" HorizontalAlignment="Stretch" SelectionChanged="Map_Changed" />
+                    <ComboBox x:Name="Custom2Col" Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" SelectionChanged="Map_Changed" />
+                    <ComboBox x:Name="Custom3Col" Grid.Row="3" HorizontalAlignment="Stretch" SelectionChanged="Map_Changed" />
+                </Grid>
+            </StackPanel>
+
+            <!-- Pasted list -->
+            <StackPanel x:Name="PastePanel" Spacing="8" Visibility="Collapsed">
+                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+                    One contact per line — just the number, or a name and the number. Copy from Excel, Notepad or a WhatsApp chat.
+                </TextBlock>
+                <TextBox x:Name="PasteBox" AcceptsReturn="True" TextWrapping="Wrap" Height="220" FontFamily="Consolas" TextChanged="PasteBox_TextChanged"
+                         PlaceholderText="98450 12345&#x0a;Ravi Kumar 98450 12345&#x0a;+91 98111 22222, Asha" AutomationProperties.Name="Numbers to import" />
+            </StackPanel>
+
+            <!-- Members of a WhatsApp group -->
+            <StackPanel x:Name="WaPanel" Spacing="8" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <ComboBox x:Name="WaGroups" Header="WhatsApp group" MinWidth="440" SelectionChanged="WaGroups_SelectionChanged" PlaceholderText="Loading your groups…" />
+                    <ProgressRing x:Name="WaBusy" IsActive="True" Width="22" Height="22" VerticalAlignment="Bottom" Margin="0,0,0,6" />
+                </StackPanel>
+                <TextBlock x:Name="WaInfo" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+
+            <!-- Where they go -->
+            <ComboBox x:Name="TargetGroup" Header="Put them in the group (pick one, or type a new name)" IsEditable="True" HorizontalAlignment="Stretch" />
+            <CheckBox x:Name="UpdateExisting" Content="For numbers already saved, replace their name and fields with the ones here" />
+
+            <!-- Preview -->
+            <StackPanel Spacing="6">
+                <TextBlock x:Name="Counts" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <ItemsControl x:Name="PreviewList" />
+            </StackPanel>
+            <InfoBar x:Name="Error" Severity="Error" IsOpen="False" IsClosable="False" />
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

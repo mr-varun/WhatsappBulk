@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="WhatsappBulk.App.Views.ContactDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    PrimaryButtonText="Save"
+    CloseButtonText="Cancel"
+    DefaultButton="Primary"
+    PrimaryButtonClick="Save_Click">
+
+    <ScrollViewer MaxHeight="560" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="12" Width="480" Padding="0,0,12,0">
+            <TextBox x:Name="NameBox" Header="Name" PlaceholderText="e.g. Ravi Kumar" />
+            <TextBox x:Name="PhoneBox" Header="WhatsApp number" PlaceholderText="10 digits, or with country code (+44…)" InputScope="TelephoneNumber" />
+            <TextBox x:Name="EmailBox" Header="Email (optional)" InputScope="EmailNameOrAddress" />
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+                <TextBox x:Name="Custom1Box" />
+                <TextBox x:Name="Custom2Box" Grid.Column="1" />
+                <TextBox x:Name="Custom3Box" Grid.Column="2" />
+            </Grid>
+            <TextBlock Text="Use these in messages as {custom1}, {custom2}, {custom3} (e.g. course, batch, due amount). Their names can be changed in Settings."
+                       TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <StackPanel Spacing="6">
+                <TextBlock Text="Groups" />
+                <TextBlock x:Name="NoGroups" Text="No groups yet — create one on the left of the Contacts page." Visibility="Collapsed"
+                           Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <ListView x:Name="GroupsList" SelectionMode="Multiple" MaxHeight="150" AutomationProperties.Name="Groups" />
+            </StackPanel>
+            <TextBox x:Name="NotesBox" Header="Notes" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" />
+            <ToggleSwitch x:Name="OptOutSwitch" Header="Opted out" OffContent="Can get messages" OnContent="Never send campaign messages to this number" />
+            <TextBlock x:Name="Info" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+            <InfoBar x:Name="Error" Severity="Error" IsOpen="False" IsClosable="False" />
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

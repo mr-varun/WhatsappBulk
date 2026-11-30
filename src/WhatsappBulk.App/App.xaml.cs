@@ -11,6 +11,9 @@ public partial class App : Application
     public AppPaths Paths { get; }
     public Database Db { get; }
     public MessageStore Store { get; }
+    public ContactStore Contacts { get; }
+    public TemplateStore Templates { get; }
+    public MediaStore Media { get; }
     public EngineClient Engine { get; }
     public MainWindow? Window { get; private set; }
 
@@ -21,6 +24,9 @@ public partial class App : Application
         Paths = new AppPaths();
         Db = new Database(Paths.Database);
         Store = new MessageStore(Db);
+        Contacts = new ContactStore(Db);
+        Templates = new TemplateStore(Db);
+        Media = new MediaStore(Db, Paths);
         Engine = new EngineClient(Paths);
         Engine.MessageReceived += m => { try { Store.RecordIncoming(m); } catch (Exception e) { LogError("save message", e); } };
         Engine.AckReceived += (id, st) => { try { Store.RecordAck(id, st); } catch (Exception e) { LogError("save tick", e); } };

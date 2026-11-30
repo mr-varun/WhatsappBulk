@@ -1,75 +1,67 @@
-# WhatsappBulk Connector
+# WhatsappBulk
 
-Links **WhatsApp** to a website, so a team can chat with customers and students from the website,
-each person through **their own WhatsApp connection**. The connector runs quietly on a Windows PC;
-everything people see and use is on the website.
+A Windows app for sending WhatsApp messages to your contacts: personalised campaigns, ready-made
+templates, an inbox for replies and automatic answers. It runs on one PC, with your data kept on that PC.
 
-Built for a computer-training institute and net café, shared as open source (MIT).
+Built for a computer-training institute and net café and shared as open source (MIT).
+
+> **Version 4 is being built.** It replaces the older versions listed below. Done so far: linking
+> WhatsApp, contacts and templates. Coming next: campaigns, inbox, auto-replies, reports, then the
+> installer. Until then, build it from source.
+
+## What it does
+
+| | |
+|---|---|
+| **Link WhatsApp** | Scan a QR code, or link with the phone number and an 8-letter code. One WhatsApp account. |
+| **Contacts** ✓ | Groups with colours, three custom fields (course, batch, amount due…), notes, search, opt-out. Import from Excel / CSV (columns detected for you), a pasted list of numbers, or the members of a WhatsApp group. Export to Excel / CSV. Check which numbers are on WhatsApp. |
+| **Templates** ✓ | Ready messages with fields (`{name}`, `{first_name}`, `{custom1}`, `{date}` …), fallbacks (`{name\|friend}`), random variations (`{Hi\|Hello\|Namaste}`), WhatsApp formatting (`*bold*`, `_italic_`, `~strike~`), a photo or file, and a live WhatsApp-style preview. |
+| **Campaigns** | Send to groups with random gaps, a daily limit, quiet hours, a schedule, STOP opt-out, live progress, pause / resume / retry. |
+| **Inbox** | Read and answer chats, with photos and files. |
+| **Auto-replies** | Answer messages containing chosen words automatically. |
+| **History & reports** | Every message with its status (sent / delivered / read), export. |
+| **Settings** | Limits, password lock, backup / restore, import data from WhatsappBulk 2. |
+
+## How it works
+
+The window is a native Windows app (C# .NET 10, WinUI 3). WhatsApp itself is handled by a small hidden
+engine (Node.js + [Baileys](https://github.com/WhiskeySockets/Baileys)) that the app starts and stops;
+they talk over standard input / output. There is no browser inside and no open network port.
+Everything — contacts, messages, the WhatsApp login — is stored in
+`%LocalAppData%\WhatsappBulk`, or in a `data` folder beside the app when a file named `portable.txt`
+is there (to carry it on a USB drive).
 
 ```
-Customer's WhatsApp ──► Connector on a PC ──(HTTPS, outgoing only)──► Website
-                        holds the WhatsApp link       chats, inbox, contacts, admin overview
-                        (Baileys, no browser)  ◄──    messages people typed and pressed Send
+src/WhatsappBulk.App    the Windows app (pages, dialogs)
+src/WhatsappBulk.Core   database, contacts, templates, message text, CSV / Excel, engine client
+engine/                 WhatsApp engine (Node.js + Baileys), JSON lines over stdin / stdout
+tests/                  unit tests + a real engine test (reaches a WhatsApp QR code)
 ```
 
-- **No browser inside, no open ports.** The connector talks to WhatsApp directly with
-  [Baileys](https://github.com/WhiskeySockets/Baileys) and only makes outgoing HTTPS calls to the website.
-- **Several connections on one PC.** Each website user (admin, each staff member) links separately;
-  the same WhatsApp number may be linked in several places (WhatsApp allows 4 linked devices per number).
-- **Sends only what the website queued.** A person types the message on the website and presses Send.
-- **Incoming photos, PDFs and voice notes** are uploaded to the website's private storage.
-- **Private by design.** WhatsApp login data stays in the connector's `data` folder on that PC.
+## Build from source
 
-## Install (Windows 10 / 11)
-
-1. Download **`WhatsappBulk-Connector-win-x64.zip`** from the
-   [latest release](https://github.com/mr-varun/WhatsappBulk/releases/latest) and unzip it, for example to
-   `C:\WhatsappBulk-Connector`.
-2. Double-click **`Install.cmd`**. The connector starts, starts again with Windows from now on, and opens
-   its page at **http://127.0.0.1:47800**. Node.js is included.
-3. On the website open **Staff Tools → WhatsApp → Connect my WhatsApp**. You get a 6-digit code.
-4. Type the code in the connector page under **Add connection**.
-5. A QR code appears **on the website**. On the phone: WhatsApp → **Linked devices** → **Link a device** → scan it.
-
-`Uninstall.cmd` stops it and removes it from start-up. To disconnect a WhatsApp, press **Disconnect** on the
-website (the connector then logs that device out and forgets it).
-
-## For developers
+Needs Windows 10 / 11, the [.NET 10 SDK](https://dotnet.microsoft.com/download) and
+[Node.js](https://nodejs.org) 20 or newer.
 
 ```powershell
-cd connector
-npm install
-node src/index.js --open        # page on http://127.0.0.1:47800
+cd engine; npm ci; cd ..
+dotnet build WhatsappBulk.slnx
+dotnet test tests/WhatsappBulk.Core.Tests          # set WB_SKIP_ENGINE=1 to skip the online engine test
+dotnet run --project src/WhatsappBulk.App
 ```
 
-Settings and linked connections are saved in `data/connector/config.json` (`site` = the website address,
-`port` = local page port). `WB_DATA_DIR` overrides the data folder.
+## Earlier versions
 
-### Website API (implemented by the website)
-
-| Call | Body | Answer |
-|---|---|---|
-| `POST /api/wa/pair` | `{code, device}` | `{session_id, token, owner}` |
-| `POST /api/wa/sync` | `{session_id, token, status, qr, phone, name, version, error, events[]}` | `{outbox[], command, poll}` |
-| `POST /api/wa/media` | multipart `session_id, token, file, mime, filename` | `{media}` |
-
-`status`: `connecting` · `qr` · `connected` · `logged_out`. Events: `in` (incoming), `out_phone`
-(typed on the phone), `ack` (delivered / read), `result` (outcome of an outbox message). Commands:
-`logout` (log this device out), `forget` (remove it from the PC).
-
-**Release:** push a tag such as `v3.0.0`; the `release` workflow builds the ZIP with Node.js and publishes it.
-
-## Earlier version
-
-Version 2 was a stand-alone Flask app using whatsapp-web.js. It is kept on the
-[`legacy-v2`](https://github.com/mr-varun/WhatsappBulk/tree/legacy-v2) branch and release
-[`v2.1.0`](https://github.com/mr-varun/WhatsappBulk/releases/tag/v2.1.0).
+- **v3** linked WhatsApp to a website: release [`v3.0.0`](https://github.com/mr-varun/WhatsappBulk/releases/tag/v3.0.0).
+- **v2** was a Flask web app using whatsapp-web.js: branch [`legacy-v2`](https://github.com/mr-varun/WhatsappBulk/tree/legacy-v2),
+  release [`v2.1.0`](https://github.com/mr-varun/WhatsappBulk/releases/tag/v2.1.0). WhatsApp Web no longer
+  lets it link new phones.
 
 ## Please use it responsibly
 
 Message only people who know you and want to hear from you. WhatsApp does not officially support
 automation on personal accounts; sending to many unknown numbers quickly can get a number restricted.
-Not affiliated with WhatsApp or Meta.
+Campaigns use random gaps and a daily limit to keep sending gentle. Not affiliated with WhatsApp or Meta.
 
 ## License
 

@@ -46,7 +46,7 @@ public sealed partial class MainWindow : Window
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         var tag = args.IsSettingsSelected ? "settings" : (args.SelectedItem as NavigationViewItem)?.Tag as string ?? "home";
-        var page = tag switch { "home" => typeof(HomePage), _ => typeof(ComingSoonPage) };
+        var page = tag switch { "home" => typeof(HomePage), "contacts" => typeof(ContactsPage), "templates" => typeof(TemplatesPage), _ => typeof(ComingSoonPage) };
         ContentFrame.Navigate(page, tag);
     }
 
