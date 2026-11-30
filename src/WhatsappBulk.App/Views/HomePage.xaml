@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="WhatsappBulk.App.Views.HomePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer>
+        <StackPanel Padding="28,20" Spacing="16" MaxWidth="1100" HorizontalAlignment="Stretch">
+            <TextBlock Text="Home" Style="{StaticResource TitleTextBlockStyle}" />
+
+            <!-- Counts -->
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition /><ColumnDefinition /><ColumnDefinition /><ColumnDefinition />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}">
+                    <StackPanel><TextBlock x:Name="ContactsCount" Text="0" Style="{StaticResource SubtitleTextBlockStyle}" /><TextBlock Text="Contacts" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /></StackPanel>
+                </Border>
+                <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}">
+                    <StackPanel><TextBlock x:Name="TemplatesCount" Text="0" Style="{StaticResource SubtitleTextBlockStyle}" /><TextBlock Text="Templates" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /></StackPanel>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}">
+                    <StackPanel><TextBlock x:Name="CampaignsCount" Text="0" Style="{StaticResource SubtitleTextBlockStyle}" /><TextBlock Text="Campaigns" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /></StackPanel>
+                </Border>
+                <Border Grid.Column="3" Style="{StaticResource CardBorderStyle}">
+                    <StackPanel><TextBlock x:Name="TodayCount" Text="0 / 0" Style="{StaticResource SubtitleTextBlockStyle}" /><TextBlock Text="Sent / received today" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /></StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- WhatsApp connection -->
+            <Border Style="{StaticResource CardBorderStyle}" Padding="24">
+                <StackPanel Spacing="14">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Ellipse x:Name="StatusDot" Width="14" Height="14" Fill="Gray" VerticalAlignment="Center" />
+                        <TextBlock x:Name="StatusTitle" Text="Starting the WhatsApp engine…" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    </StackPanel>
+
+                    <!-- Connecting -->
+                    <StackPanel x:Name="ConnectingPanel" Orientation="Horizontal" Spacing="12">
+                        <ProgressRing IsActive="True" Width="24" Height="24" />
+                        <TextBlock x:Name="ConnectingText" Text="Please wait…" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <!-- Link: QR or phone-number code -->
+                    <Grid x:Name="LinkPanel" ColumnSpacing="28" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Border Background="White" CornerRadius="10" Padding="12" VerticalAlignment="Top">
+                            <Image x:Name="QrImage" Width="260" Height="260" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="10">
+                            <TextBlock Text="Link your WhatsApp" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock TextWrapping="Wrap">1. Open <Bold>WhatsApp</Bold> on the phone.</TextBlock>
+                            <TextBlock TextWrapping="Wrap">2. Tap <Bold>⋮ Menu</Bold> (Android) or <Bold>Settings</Bold> (iPhone) → <Bold>Linked devices</Bold> → <Bold>Link a device</Bold>.</TextBlock>
+                            <TextBlock TextWrapping="Wrap">3. Point the phone at this QR code. It refreshes by itself.</TextBlock>
+                            <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="0,6" />
+                            <TextBlock Text="No camera? Link with phone number instead" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBox x:Name="PairPhone" PlaceholderText="WhatsApp number, e.g. 98450 12345" Width="260" />
+                                <Button x:Name="PairButton" Content="Get code" Click="PairButton_Click" />
+                            </StackPanel>
+                            <StackPanel x:Name="PairCodePanel" Visibility="Collapsed" Spacing="4">
+                                <TextBlock x:Name="PairCode" FontSize="34" FontWeight="Bold" FontFamily="Consolas" Foreground="{StaticResource WbDarkGreenBrush}" IsTextSelectionEnabled="True" />
+                                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}">On the phone: <Bold>Linked devices → Link a device → Link with phone number instead</Bold>, then type this code.</TextBlock>
+                            </StackPanel>
+                            <TextBlock x:Name="PairError" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Connected -->
+                    <Grid x:Name="ConnectedPanel" Visibility="Collapsed" ColumnSpacing="16">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Border Width="56" Height="56" CornerRadius="28" Background="{StaticResource WbGreenBrush}">
+                            <FontIcon Glyph="&#xE8BD;" FontSize="24" Foreground="White" />
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="ConnectedPhone" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            <TextBlock x:Name="ConnectedName" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <Button Grid.Column="2" Content="Log out" Click="Logout_Click" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <TextBlock x:Name="StatusError" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                </StackPanel>
+            </Border>
+
+            <InfoBar IsOpen="True" IsClosable="False" Severity="Informational" Title="Send safely"
+                     Message="Message only people who know you. Sending to many unknown numbers quickly can get a WhatsApp number restricted — campaigns use random gaps and a daily limit to keep you safe." />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

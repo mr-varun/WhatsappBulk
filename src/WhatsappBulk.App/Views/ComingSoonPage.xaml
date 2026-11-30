@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="WhatsappBulk.App.Views.ComingSoonPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Padding="28,20" Spacing="12">
+        <TextBlock x:Name="PageTitle" Style="{StaticResource TitleTextBlockStyle}" />
+        <Border Style="{StaticResource CardBorderStyle}" MaxWidth="640" HorizontalAlignment="Left">
+            <StackPanel Spacing="6">
+                <TextBlock Text="Coming in the next update" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock x:Name="PageText" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</Page>

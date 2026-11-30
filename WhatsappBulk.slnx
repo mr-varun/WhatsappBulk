@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/WhatsappBulk.App/WhatsappBulk.App.csproj" />
+    <Project Path="src/WhatsappBulk.Core/WhatsappBulk.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WhatsappBulk.Core.Tests/WhatsappBulk.Core.Tests.csproj" />
+  </Folder>
+</Solution>
